@@ -2,7 +2,7 @@
 
 Tablero para jugar con los dos colores. Cada jugada se clasifica al estilo de chess.com (libro, genial, gran jugada, mejor, excelente, buena, imprecisión, error, omisión, error grave) con **Stockfish 18 corriendo en el teléfono**. Funciona sin internet.
 
-**App:** https://lowis7277.github.io/ajedrez/ (en el celu: menú del navegador → "Agregar a pantalla de inicio" / "Instalar app").
+**App:** https://lowis7277.github.io/ajedrez/ — se publica desde la rama `gh-pages`, que se copia sola desde `main` en cada push. (en el celu: menú del navegador → "Agregar a pantalla de inicio" / "Instalar app").
 
 ## Cómo clasifica
 - Analiza cada posición con Stockfish (MultiPV 2) a la profundidad elegida en *Ajustes*.

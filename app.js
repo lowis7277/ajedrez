@@ -131,6 +131,7 @@ class Engine {
       lines[mpv - 1] = type === 'mate' ? { d, mate: v, pv } : { d, cp: v, pv };
       if (mpv === 1 && onInfo) onInfo({ depth: d, line: lines[0], turn });
     };
+    this.send('ucinewgame'); // resultados reproducibles: mismo análisis para la misma posición
     this.send('position fen ' + fen);
     this.send('go depth ' + depth);
     const bm = await this.waitFor((l) => l.startsWith('bestmove'), parse);
@@ -215,6 +216,8 @@ function classifyAll() {
     let winPlayed = 100 - winPct(B.lines[0]);
     const isBest = A.best === mv.uci;
     if (isBest) winPlayed = Math.max(winPlayed, winBest);
+    // si la jugada es la 2ª línea del motor, usar esa evaluación (misma búsqueda, más coherente)
+    else if (A.lines[1] && A.lines[1].pv[0] === mv.uci) winPlayed = winPct(A.lines[1]);
     const loss = Math.max(0, winBest - winPlayed);
     const legal = new Chess(state.fens[i - 1]).moves().length;
     let cls;
