@@ -172,3 +172,23 @@ img.fig { width: 1.15em; height: 1.15em; vertical-align: -.22em; margin-right: -
 .graph circle.c-blunder { fill: #fa412d; } .graph circle.c-mistake { fill: #ffa459; } .graph circle.c-miss { fill: #ff7769; }
 .graph circle.c-brilliant { fill: #26c2a3; } .graph circle.c-great { fill: #749bbf; }
 .pbar .caps img[src*="/b"] { filter: drop-shadow(0 0 1px rgba(255,255,255,.55)); }
+
+/* Botones de abajo: todos del mismo ancho */
+#toolbar button { flex: 1 1 0; min-width: 0; }
+#toolbar span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Celulares de pantalla baja (iPhone SE, etc.): más tablero y lista, menos relleno */
+@media (max-height: 700px) and (orientation: portrait) {
+  :root { --boardSize: min(calc(100vw - var(--evalW) - 14px), calc(100dvh - 255px), 640px); }
+  #top { padding: 5px 10px 3px; }
+  .pbar { height: 24px; }
+  #feedback { min-height: 44px; margin-top: 4px; padding: 4px 8px; font-size: 13px; }
+  #feedback .ic { width: 26px; height: 26px; }
+  #feedback .sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  #status { height: 14px; }
+  #toolbar svg { width: 22px; height: 22px; }
+  .mv { padding: 2px 6px; }
+}
+@media (max-width: 360px) {
+  #toolbar span { font-size: 8.5px; letter-spacing: -.2px; text-overflow: clip; }
+}
