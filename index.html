@@ -1,1 +1,97 @@
-<!DOCTYPE html><meta charset="utf-8"><title>Ajedrez</title><p>En construcción…</p>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#262421">
+<meta name="description" content="Tablero de ajedrez con análisis de jugadas de Stockfish, 100% offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ajedrez · Análisis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div id="opening" class="ellipsis">Posición inicial</div>
+  <div class="chips">
+    <button id="tgEval" class="chip" aria-pressed="true">Barra</button>
+    <button id="tgArrows" class="chip" aria-pressed="true">Flechas</button>
+  </div>
+</header>
+
+<main>
+  <div id="boardWrap">
+    <div id="evalBar" aria-label="Barra de evaluación">
+      <div id="evalFill"></div>
+      <span id="evalText">0.0</span>
+    </div>
+    <div id="board">
+      <div id="squares"></div>
+      <svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none">
+        <g id="arrowLayer"></g>
+      </svg>
+      <div id="promo" hidden></div>
+    </div>
+  </div>
+
+  <div id="feedback"></div>
+  <div id="status"></div>
+  <div id="moves"></div>
+</main>
+
+<nav id="toolbar">
+  <button id="btnUndo" title="Deshacer"><svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg><span>Deshacer</span></button>
+  <button id="btnPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg><span>Atrás</span></button>
+  <button id="btnNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg><span>Adelante</span></button>
+  <button id="btnFlip" title="Girar tablero"><svg viewBox="0 0 24 24"><path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z"/></svg><span>Girar</span></button>
+  <button id="btnReset" title="Nueva partida"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg><span>Reset</span></button>
+  <button id="btnSummary" title="Resumen"><svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg><span>Resumen</span></button>
+  <button id="btnPgn" title="PGN"><svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><span>PGN</span></button>
+  <button id="btnSettings" title="Ajustes"><svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span>Ajustes</span></button>
+</nav>
+
+<dialog id="dlgSettings">
+  <h2>Ajustes</h2>
+  <label class="row">Profundidad de análisis
+    <select id="setDepth">
+      <option value="10">Rápido (10)</option>
+      <option value="12">Rápido+ (12)</option>
+      <option value="15">Equilibrado (15)</option>
+      <option value="18">Preciso (18)</option>
+      <option value="21">Muy preciso (21)</option>
+    </select>
+  </label>
+  <label class="row"><span>Barra de evaluación</span><input type="checkbox" id="setEval"></label>
+  <label class="row"><span>Flecha de la mejor jugada al equivocarme</span><input type="checkbox" id="setArrows"></label>
+  <label class="row"><span>Marcar casillas legales</span><input type="checkbox" id="setDots"></label>
+  <label class="row"><span>Coordenadas</span><input type="checkbox" id="setCoords"></label>
+  <label class="row"><span>Sonido</span><input type="checkbox" id="setSound"></label>
+  <label class="row"><span>Vibración en errores graves</span><input type="checkbox" id="setVibrate"></label>
+  <p class="small">Motor: Stockfish 18 lite (WASM), todo local. La app funciona sin internet una vez abierta por primera vez.</p>
+  <div class="btns"><button class="primary" data-close>Listo</button></div>
+</dialog>
+
+<dialog id="dlgPgn">
+  <h2>PGN</h2>
+  <textarea id="pgnText" spellcheck="false" rows="10"></textarea>
+  <p class="small" id="pgnMsg"></p>
+  <div class="btns">
+    <button id="pgnCopy">Copiar</button>
+    <button id="pgnImport">Importar lo pegado</button>
+    <button class="primary" data-close>Cerrar</button>
+  </div>
+</dialog>
+
+<dialog id="dlgSummary">
+  <h2>Resumen de la partida</h2>
+  <div id="summaryBody"></div>
+  <div class="btns"><button class="primary" data-close>Cerrar</button></div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
