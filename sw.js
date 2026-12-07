@@ -1,5 +1,5 @@
 // Service worker: guarda todos los archivos para que la app funcione sin internet.
-const VERSION = 'ajedrez-v5';
+const VERSION = 'ajedrez-v6';
 const ASSETS = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'book.json',
   'lib/chess.js',

@@ -63,6 +63,7 @@
   <h2>Ajustes</h2>
   <label class="row">Profundidad de análisis
     <select id="setDepth">
+      <option value="auto">Automático (recomendado)</option>
       <option value="10">Rápido (10)</option>
       <option value="12">Rápido+ (12)</option>
       <option value="15">Equilibrado (15)</option>
@@ -70,6 +71,7 @@
       <option value="21">Muy preciso (21)</option>
     </select>
   </label>
+  <p class="small" id="autoInfo"></p>
   <label class="row"><span>Barra de evaluación</span><input type="checkbox" id="setEval"></label>
   <label class="row"><span>Flecha de la mejor jugada al equivocarme</span><input type="checkbox" id="setArrows"></label>
   <label class="row"><span>Marcar casillas legales</span><input type="checkbox" id="setDots"></label>

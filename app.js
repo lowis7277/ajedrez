@@ -51,7 +51,7 @@ const NAG = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss:
 /* ================= ajustes y almacenamiento ================= */
 const LS = { settings: 'ajedrez.settings', game: 'ajedrez.game', cache: 'ajedrez.cache' };
 const settings = Object.assign(
-  { depth: 15, evalBar: true, arrows: true, dots: true, coords: true, sound: true, vibrate: true },
+  { depth: 14, autoDepth: true, evalBar: true, arrows: true, dots: true, coords: true, sound: true, vibrate: true },
   JSON.parse(localStorage.getItem(LS.settings) || '{}'));
 const saveSettings = () => localStorage.setItem(LS.settings, JSON.stringify(settings));
 
@@ -154,7 +154,8 @@ function terminalResult(fen) {
 }
 function getAn(fen) {
   const k = epd(fen); const a = cache.get(k);
-  if (a && a.depth >= settings.depth) return a;
+  // en modo automático sirve cualquier análisis razonable; en manual se exige la profundidad elegida
+  if (a && a.depth >= (settings.autoDepth ? 10 : settings.depth)) return a;
   const t = terminalResult(fen); if (t) { cache.set(k, t); return t; }
   return null;
 }
@@ -176,15 +177,27 @@ async function pump() {
       const fen = nextNeeded(); if (!fen) break;
       const total = state.fens.length; const done = state.fens.filter((f) => getAn(f)).length;
       setStatus(`Analizando… (${done}/${total} posiciones, profundidad ${settings.depth})`);
+      const t0 = performance.now();
       const res = await engine.analyze(fen, settings.depth, (info) => {
         if (epd(state.fens[state.view]) === epd(fen) && info.depth >= 6) { live = { fen, ...info }; renderEval(); }
       });
       cache.set(epd(fen), res); live = null; saveCacheSoon();
+      adaptDepth(performance.now() - t0);
       render();
     }
   } catch (e) { console.error(e); }
   pumping = false;
   setStatus('');
+}
+/* Modo automático: ajusta la profundidad para que cada análisis tarde ~0,7–2 s en este dispositivo */
+const times = [];
+function adaptDepth(ms) {
+  if (!settings.autoDepth) return;
+  times.push(ms); if (times.length > 3) times.shift();
+  if (times.length < 3) return;
+  const avg = times.reduce((a, b) => a + b, 0) / times.length;
+  if (avg > 2000 && settings.depth > 10) { settings.depth -= 1; times.length = 0; saveSettings(); }
+  else if (avg < 700 && settings.depth < 18) { settings.depth += 1; times.length = 0; saveSettings(); }
 }
 function setStatus(t) { $('#status').textContent = t; }
 
@@ -631,12 +644,18 @@ document.querySelectorAll('dialog').forEach((d) => {
 /* ajustes */
 const binds = { setEval: 'evalBar', setArrows: 'arrows', setDots: 'dots', setCoords: 'coords', setSound: 'sound', setVibrate: 'vibrate' };
 $('#btnSettings').onclick = () => {
-  $('#setDepth').value = String(settings.depth);
+  $('#setDepth').value = settings.autoDepth ? 'auto' : String(settings.depth);
   if (!$('#setDepth').value) { $('#setDepth').value = '15'; }
+  $('#autoInfo').textContent = settings.autoDepth ? `Ahora usa profundidad ${settings.depth}, ajustada a la velocidad de este dispositivo.` : '';
   for (const [id, k] of Object.entries(binds)) $('#' + id).checked = settings[k];
   $('#dlgSettings').showModal();
 };
-$('#setDepth').onchange = (e) => { settings.depth = +e.target.value; saveSettings(); render(); };
+$('#setDepth').onchange = (e) => {
+  const v = e.target.value;
+  if (v === 'auto') { settings.autoDepth = true; } else { settings.autoDepth = false; settings.depth = +v; }
+  $('#autoInfo').textContent = settings.autoDepth ? `Ahora usa profundidad ${settings.depth}, ajustada a la velocidad de este dispositivo.` : '';
+  saveSettings(); render();
+};
 for (const [id, k] of Object.entries(binds)) $('#' + id).onchange = (e) => { settings[k] = e.target.checked; saveSettings(); render(); };
 
 /* PGN */

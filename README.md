@@ -5,7 +5,7 @@ Tablero para jugar con los dos colores. Cada jugada se clasifica al estilo de ch
 **App:** https://lowis7277.github.io/ajedrez/ — se publica desde la rama `gh-pages`, que se copia sola desde `main` en cada push. (en el celu: menú del navegador → "Agregar a pantalla de inicio" / "Instalar app").
 
 ## Cómo clasifica
-- Analiza cada posición con Stockfish (MultiPV 2) a la profundidad elegida en *Ajustes*.
+- Analiza cada posición con Stockfish (MultiPV 2). En modo *Automático* (por defecto) la profundidad se ajusta sola a la velocidad del teléfono (entre 10 y 18) para que cada jugada tarde ~1-2 s; en *Ajustes* se puede fijar a mano.
 - Convierte la evaluación en probabilidad de ganar: `win% = 50 + 50·(2/(1+e^(−0.00368·cp)) − 1)`.
 - La pérdida es `win%(mejor jugada) − win%(jugada hecha)`: ≤2 excelente, ≤5 buena, ≤10 imprecisión, ≤20 error, >20 error grave.
 - **Libro:** la posición está en el libro ECO (3.400 líneas, con nombre de la apertura).
