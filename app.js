@@ -9,6 +9,11 @@ const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const FIG = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' };
 const fig = (san) => san.replace(/^([KQRBN])/, (m) => FIG[m]).replace(/=([QRBN])/, (_, p) => '=' + FIG[p]);
 
+// En la notación se usan siempre las piezas blancas: se leen mejor sobre el fondo oscuro
+const figHtml = (san) => san
+  .replace(/^([KQRBN])/, (m) => `<img class="fig" src="pieces/w${m}.svg" alt="${m}">`)
+  .replace(/=([QRBN])/, (_, m) => `=<img class="fig" src="pieces/w${m}.svg" alt="${m}">`);
+
 function fnv(s) { let a = 0x811c9dc5; for (let i = 0; i < s.length; i++) { a ^= s.charCodeAt(i); a = Math.imul(a, 16777619) >>> 0; } return a.toString(36); }
 
 /* Probabilidad de ganar (0-100) desde el punto de vista del bando que mueve */
@@ -225,10 +230,12 @@ function classifyAll() {
 
     if (legal > 1 && loss <= 2 && winPlayed >= 45 && winBest <= 95 && isSacrifice(state.fens[i], mv)) cls = 'brilliant';
     else if (isBest && legal > 1 && A.lines[1] && winPlayed >= 40) {
-      const gap = winBest - winPct(A.lines[1]);
+      // "gran jugada": la única que mantiene el resultado; la segunda mejor deja la posición pareja o peor
+      const second = winPct(A.lines[1]);
       const prevMv = state.moves[i - 2];
       const recapture = mv.captured && prevMv && prevMv.captured && prevMv.to === mv.to;
-      if (gap >= 10 && !recapture) cls = 'great';
+      const mates = mv.san.endsWith('#');
+      if (winBest - second >= 12 && second <= 55 && !recapture && !mates) cls = 'great';
     }
     out.push({ cls, loss, best: A.best, winBest, winPlayed });
   }
@@ -260,19 +267,19 @@ function sqFromXY(x, y) {
   return state.flipped ? FILES[7 - x] + (y + 1) : FILES[x] + (8 - y);
 }
 
-function render() {
+function render(anim) {
   results = classifyAll();
   document.body.classList.toggle('noEval', !settings.evalBar);
   $('#tgEval').setAttribute('aria-pressed', settings.evalBar);
   $('#tgArrows').setAttribute('aria-pressed', settings.arrows);
-  renderBoard(); renderEval(); renderFeedback(); renderMoves(); renderOpening();
+  renderBoard(anim); renderEval(); renderFeedback(); renderMoves(); renderOpening(); renderPlayers();
   $('#btnUndo').disabled = state.moves.length === 0;
   $('#btnPrev').disabled = state.view === 0;
   $('#btnNext').disabled = state.view === state.moves.length;
   pump();
 }
 
-function renderBoard() {
+function renderBoard(anim) {
   const fen = state.fens[state.view];
   const c = new Chess(fen);
   const last = state.view > 0 ? state.moves[state.view - 1] : null;
@@ -301,6 +308,55 @@ function renderBoard() {
   }
   $('#squares').innerHTML = html;
   renderArrows(res);
+  if (anim) animate(anim);
+}
+
+/* Desliza la(s) pieza(s) desde la casilla de origen */
+function animate(list) {
+  for (const [from, to] of list) {
+    const img = $('#squares').querySelector(`img[data-sq="${to}"]`); if (!img) continue;
+    const a = sqXY(from), b = sqXY(to);
+    img.style.transform = `translate(${(a.x - b.x) * 100}%, ${(a.y - b.y) * 100}%)`;
+    img.getBoundingClientRect();
+    img.classList.add('anim');
+    img.style.transform = '';
+    img.addEventListener('transitionend', () => img.classList.remove('anim'), { once: true });
+  }
+}
+function animOf(m, reverse) {
+  if (!m) return null;
+  const list = [[m.from, m.to]];
+  if (m.san.startsWith('O-O')) {
+    const r = m.from[1], long = m.san.startsWith('O-O-O');
+    list.push(long ? ['a' + r, 'd' + r] : ['h' + r, 'f' + r]);
+  }
+  return reverse ? list.map(([a, b]) => [b, a]) : list;
+}
+
+/* Barras de jugador: turno, piezas capturadas y ventaja de material */
+function renderPlayers() {
+  const c = new Chess(state.fens[state.view]);
+  const START = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+  const have = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+  let mat = { w: 0, b: 0 };
+  for (const row of c.board()) for (const p of row) if (p && p.type !== 'k') { have[p.color][p.type]++; mat[p.color] += VAL[p.type]; }
+  const bar = (color) => {
+    const opp = color === 'w' ? 'b' : 'w';
+    let caps = '', first = true;
+    for (const t of ['q', 'r', 'b', 'n', 'p']) {
+      const n = Math.max(0, START[t] - have[opp][t]);
+      for (let i = 0; i < n; i++) { caps += `<img src="pieces/${opp}${t.toUpperCase()}.svg" alt="" class="${i === 0 && !first ? 'gap' : ''}">`; }
+      if (n) first = false;
+    }
+    const d = mat[color] - mat[opp];
+    const name = color === 'w' ? 'Blancas' : 'Negras';
+    return { html: `<span class="who"><span class="sw ${color}"></span>${name}</span><span class="caps">${caps}</span>${d > 0 ? `<span class="adv">+${d}</span>` : ''}`, turn: c.turn() === color && !c.isGameOver() };
+  };
+  const top = state.flipped ? 'w' : 'b', bot = state.flipped ? 'b' : 'w';
+  for (const [id, col] of [['#pTop', top], ['#pBot', bot]]) {
+    const r = bar(col); const el = $(id);
+    el.innerHTML = r.html; el.classList.toggle('turn', r.turn);
+  }
 }
 function findKing(c, color) {
   for (const row of c.board()) for (const p of row) if (p && p.type === 'k' && p.color === color) return p.square;
@@ -373,19 +429,19 @@ function renderFeedback() {
   const e = evalText(state.fens[v], an);
   const evHtml = e ? `<span class="ev ${e.w ? 'w' : ''}">${e.txt}</span>` : '';
   if (!res) {
-    fb.innerHTML = `<div class="ic pending" style="background:#3a3734">…</div><div class="txt">${num} ${fig(mv.san)}<div class="sub">${over || 'Analizando la jugada…'}</div></div>${evHtml}`;
+    fb.innerHTML = `<div class="ic pending" style="background:#3a3734">…</div><div class="txt">${num} ${figHtml(mv.san, mv.color)}<div class="sub">${over || 'Analizando la jugada…'}</div></div>${evHtml}`;
     return;
   }
   let sub = '';
   if (res.cls !== 'book' && res.cls !== 'best' && res.cls !== 'brilliant' && res.cls !== 'great' && res.best && res.best !== mv.uci) {
-    sub = `La mejor era <b>${fig(uciToSan(state.fens[v - 1], res.best))}</b>`;
+    sub = `La mejor era <b>${figHtml(uciToSan(state.fens[v - 1], res.best), mv.color)}</b>`;
   } else if (res.cls === 'book') {
     const name = openingName(v);
     sub = name ? name : 'Teoría de aperturas';
   }
   if (over) sub = over + (sub ? ' · ' + sub : '');
   fb.innerHTML = `<div class="ic c-${res.cls}">${icon(res.cls)}</div>
-    <div class="txt"><b>${num} ${fig(mv.san)}</b> <span class="t-${res.cls}">${CLS[res.cls].phrase}</span><div class="sub">${sub}</div></div>${evHtml}`;
+    <div class="txt"><b>${num} ${figHtml(mv.san, mv.color)}</b> <span class="t-${res.cls}">${CLS[res.cls].phrase}</span><div class="sub">${sub}</div></div>${evHtml}`;
 }
 
 function renderMoves() {
@@ -395,7 +451,7 @@ function renderMoves() {
     const n = state.fens[i].split(' ')[5];
     const res = results[i + 1];
     const mi = res ? `<span class="mi c-${res.cls}">${icon(res.cls)}</span>` : '<span class="mi pending"></span>';
-    const cell = `<span class="mv ${state.view === i + 1 ? 'cur' : ''}" data-i="${i + 1}">${mi}<span class="ellipsis">${fig(m.san)}</span></span>`;
+    const cell = `<span class="mv ${state.view === i + 1 ? 'cur' : ''}" data-i="${i + 1}">${mi}<span class="ellipsis">${figHtml(m.san, m.color)}</span></span>`;
     if (m.color === 'w') h += `<div class="mp"><span class="mn">${n}.</span>${cell}</div>`;
     else if (i === 0) h += `<div class="mp"><span class="mn">${n}.</span><span class="mv">…</span></div><div class="mp">${cell}</div>`;
     else h += `<div class="mp">${cell}</div>`;
@@ -437,7 +493,7 @@ function moveSound(m, c) {
 }
 
 /* ================= interacción con el tablero ================= */
-function makeMove(from, to, promotion) {
+function makeMove(from, to, promotion, doAnim = true) {
   // si se está viendo una posición anterior, se corta la partida desde ahí
   if (state.view < state.moves.length) rebuild(state.startFen, state.moves.slice(0, state.view).map((m) => m.uci));
   let m;
@@ -445,7 +501,7 @@ function makeMove(from, to, promotion) {
   state.moves.push(moveRec(m)); state.fens.push(state.game.fen()); state.view = state.moves.length;
   state.selected = null;
   moveSound(m, state.game);
-  saveGame(); render();
+  saveGame(); render(doAnim ? animOf(state.moves[state.moves.length - 1]) : null);
   watchForBlunder(state.view);
   return true;
 }
@@ -465,9 +521,9 @@ function needsPromotion(from, to) {
   const c = new Chess(state.fens[state.view]);
   return c.moves({ square: from, verbose: true }).some((m) => m.to === to && m.promotion);
 }
-function tryMove(from, to) {
+function tryMove(from, to, doAnim = true) {
   if (needsPromotion(from, to)) return askPromotion(from, to);
-  makeMove(from, to);
+  makeMove(from, to, undefined, doAnim);
 }
 function askPromotion(from, to) {
   const color = new Chess(state.fens[state.view]).turn();
@@ -476,7 +532,7 @@ function askPromotion(from, to) {
   box.hidden = false;
   box.onclick = (e) => {
     const b = e.target.closest('button'); box.hidden = true;
-    if (b) makeMove(from, to, b.dataset.p); else { state.selected = null; render(); }
+    if (b) makeMove(from, to, b.dataset.p, false); else { state.selected = null; render(); }
   };
 }
 
@@ -521,7 +577,7 @@ function endDrag(e) {
   if (d.ghost) d.ghost.remove();
   const sq = e ? squareAt(e.clientX, e.clientY) : null;
   if (d.moved) {
-    if (sq && sq !== d.from && legalFrom(d.from).includes(sq)) { tryMove(d.from, sq); return; }
+    if (sq && sq !== d.from && legalFrom(d.from).includes(sq)) { tryMove(d.from, sq, false); return; }
     renderBoard();
   } else if (d.wasSelected) { state.selected = null; renderBoard(); }
 }
@@ -530,11 +586,16 @@ boardEl.addEventListener('pointercancel', () => endDrag(null));
 boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* ================= botones ================= */
-function goto(v) { state.view = Math.max(0, Math.min(state.moves.length, v)); state.selected = null; live = null; render(); }
+function goto(v) {
+  v = Math.max(0, Math.min(state.moves.length, v));
+  const anim = v === state.view + 1 ? animOf(state.moves[v - 1]) : v === state.view - 1 ? animOf(state.moves[v], true) : null;
+  state.view = v; state.selected = null; live = null; render(anim);
+}
 $('#btnUndo').onclick = () => {
   if (!state.moves.length) return;
+  const last = state.moves[state.moves.length - 1], atEnd = state.view === state.moves.length;
   rebuild(state.startFen, state.moves.slice(0, -1).map((m) => m.uci));
-  state.selected = null; saveGame(); render();
+  state.selected = null; saveGame(); render(atEnd ? animOf(last, true) : null);
 };
 $('#btnPrev').onclick = () => goto(state.view - 1);
 $('#btnNext').onclick = () => goto(state.view + 1);
@@ -621,6 +682,34 @@ $('#pgnImport').onclick = () => {
 };
 
 /* Resumen */
+function evalGraph() {
+  const n = state.fens.length - 1; if (n < 1) return '';
+  const W = 300, H = 96;
+  const pts = state.fens.map((f, i) => {
+    const an = getAn(f); if (!an) return null;
+    let w = winPct(an.lines[0]); if (f.split(' ')[1] === 'b') w = 100 - w;
+    if (an.terminal === 'mate') w = f.split(' ')[1] === 'w' ? 0 : 100;
+    return [i * W / n, H - w * H / 100];
+  });
+  let last = [0, H / 2]; const P = pts.map((p) => (last = p || last));
+  const line = P.map((p) => p.map((x) => x.toFixed(1)).join(',')).join(' ');
+  let dots = '';
+  results.forEach((r, i) => { if (r && (r.cls === 'blunder' || r.cls === 'mistake' || r.cls === 'miss' || r.cls === 'brilliant' || r.cls === 'great')) {
+    dots += `<circle cx="${P[i][0].toFixed(1)}" cy="${P[i][1].toFixed(1)}" r="3.2" class="gd c-${r.cls}" />`; } });
+  const cur = (state.view * W / n).toFixed(1);
+  return `<svg class="graph" id="graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <polygon points="0,${H} ${line} ${W},${H}" fill="#f0efe9"/>
+    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#888" stroke-width=".6" stroke-dasharray="3 3"/>
+    <line x1="${cur}" y1="0" x2="${cur}" y2="${H}" stroke="#81b64c" stroke-width="1.5"/>
+    ${dots}</svg><p class="small" style="margin:-6px 0 10px">Tocá el gráfico para ir a esa jugada.</p>`;
+}
+$('#summaryBody').addEventListener('click', (e) => {
+  const g = e.target.closest('#graph'); if (!g) return;
+  const r = g.getBoundingClientRect();
+  const n = state.fens.length - 1;
+  goto(Math.round((e.clientX - r.left) / r.width * n));
+  $('#dlgSummary').close();
+});
 $('#btnSummary').onclick = () => {
   const cnt = { w: {}, b: {} }, acc = { w: [], b: [] };
   let pending = 0;
@@ -633,6 +722,7 @@ $('#btnSummary').onclick = () => {
   const avg = (a) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '—');
   let h = `<div class="acc"><div class="w"><div class="n">${avg(acc.w)}</div><div class="l">Precisión blancas</div></div>
            <div class="b"><div class="n">${avg(acc.b)}</div><div class="l">Precisión negras</div></div></div>`;
+  h += evalGraph();
   h += '<table class="cls"><tr><td></td><td class="num">♔</td><td class="num">♚</td></tr>';
   for (const k of CLS_ORDER) {
     h += `<tr><td><span class="mi c-${k}">${icon(k)}</span><span class="t-${k}">${CLS[k].name}</span></td><td class="num">${cnt.w[k] || 0}</td><td class="num">${cnt.b[k] || 0}</td></tr>`;
@@ -647,5 +737,8 @@ $('#btnSummary').onclick = () => {
 /* ================= inicio ================= */
 render();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // cuando se instala una versión nueva de la app, recargar para usarla
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
 }
