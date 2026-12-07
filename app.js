@@ -560,7 +560,7 @@ boardEl.addEventListener('pointerdown', (e) => {
   if (p && p.color === c.turn() && !c.isGameOver()) {
     const wasSelected = state.selected === sq;
     state.selected = sq; renderBoard();
-    drag = { from: sq, x: e.clientX, y: e.clientY, moved: false, wasSelected, img: `pieces/${p.color}${p.type.toUpperCase()}.svg` };
+    drag = { from: sq, x: e.clientX, y: e.clientY, moved: false, wasSelected, touch: e.pointerType === 'touch', img: `pieces/${p.color}${p.type.toUpperCase()}.svg` };
     boardEl.setPointerCapture(e.pointerId);
   } else { state.selected = null; renderBoard(); }
 });
@@ -569,10 +569,17 @@ boardEl.addEventListener('pointermove', (e) => {
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
   if (!drag.moved) {
     drag.moved = true;
-    const g = document.createElement('img'); g.id = 'ghost'; g.src = drag.img; document.body.appendChild(g); drag.ghost = g;
+    const g = document.createElement('img'); g.id = 'ghost'; g.src = drag.img; if (drag.touch) g.classList.add('touch'); document.body.appendChild(g); drag.ghost = g;
     const orig = boardEl.querySelector(`img[data-sq="${drag.from}"]`); if (orig) orig.classList.add('ghosted');
   }
   drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  // marcar la casilla sobre la que se va a soltar
+  const over = squareAt(e.clientX, e.clientY);
+  if (over !== drag.over) {
+    boardEl.querySelector('.sq.hover')?.classList.remove('hover');
+    if (over) boardEl.querySelector(`.sq[data-sq="${over}"]`)?.classList.add('hover');
+    drag.over = over;
+  }
 });
 function endDrag(e) {
   if (!drag) return;

@@ -192,3 +192,6 @@ img.fig { width: 1.15em; height: 1.15em; vertical-align: -.22em; margin-right: -
 @media (max-width: 360px) {
   #toolbar span { font-size: 8.5px; letter-spacing: -.2px; text-overflow: clip; }
 }
+/* Arrastre: con el dedo la pieza se ve por encima, y se marca la casilla de destino */
+#ghost.touch { transform: translate(-50%, -85%) scale(1.25); }
+.sq.hover { box-shadow: inset 0 0 0 calc(var(--boardSize) / 8 * .07) rgba(255,255,255,.75); }
