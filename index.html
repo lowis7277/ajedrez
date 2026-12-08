@@ -2,135 +2,194 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#262421">
-<meta name="description" content="Tablero de ajedrez con análisis de jugadas de Stockfish, 100% offline.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15171C">
+<meta name="description" content="Analizá y revisá tus partidas de ajedrez con Stockfish, sin internet. Importá partidas de chess.com y entrená aperturas.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Ajedrez · Análisis</title>
+<title>Ajedrez</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="top">
-  <div id="opening" class="ellipsis">Posición inicial</div>
-  <div class="chips">
-    <button id="tgEval" class="chip" aria-pressed="true">Barra</button>
-    <button id="tgArrows" class="chip" aria-pressed="true">Flechas</button>
-  </div>
-</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="m6 6 6 6-6 6M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  </defs>
+</svg>
 
-<main>
- <div id="boardCol">
-  <div class="pbar" id="pTop"></div>
-  <div id="boardWrap">
-    <div id="evalBar" aria-label="Barra de evaluación">
-      <div id="evalFill"></div>
-      <span id="evalText">0.0</span>
-    </div>
-    <div id="board">
-      <div id="squares"></div>
-      <svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none">
-        <g id="arrowLayer"></g>
-      </svg>
-      <div id="promo" hidden></div>
-    </div>
-  </div>
-  <div class="pbar" id="pBot"></div>
- </div>
- <div id="sideCol">
-  <div id="banner" hidden></div>
-  <div id="feedback"></div>
-  <div id="status"></div>
-  <div id="moves"></div>
-  <div id="editPanel" hidden>
-    <div id="palette"></div>
-    <div class="editRow">
-      <button id="edTurn" class="chip">Mueven blancas</button>
-      <button id="edClear" class="chip">Vaciar</button>
-      <button id="edStart" class="chip">Inicial</button>
-    </div>
-    <p class="small" id="edMsg">Elegí una pieza y tocá las casillas. Tocá una pieza igual para sacarla.</p>
-    <div class="btns">
-      <button id="edCancel">Cancelar</button>
-      <button id="edDone" class="primary">Listo</button>
-    </div>
-  </div>
- </div>
-</main>
-
-<nav id="toolbar">
-  <button id="btnUndo" title="Deshacer"><svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg><span>Deshacer</span></button>
-  <button id="btnPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg><span>Atrás</span></button>
-  <button id="btnNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg><span>Adelante</span></button>
-  <button id="btnFlip" title="Girar tablero"><svg viewBox="0 0 24 24"><path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z"/></svg><span>Girar</span></button>
-  <button id="btnNew" title="Nueva partida"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg><span>Nueva</span></button>
-  <button id="btnSummary" title="Resumen"><svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg><span>Resumen</span></button>
-  <button id="btnMore" title="Más"><svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg><span>Más</span></button>
+<div id="app">
+<nav id="nav" aria-label="Secciones">
+  <div class="brand">Ajedrez</div>
+  <button data-go="home"><svg><use href="#i-home"/></svg><span>Inicio</span></button>
+  <button data-go="board"><svg><use href="#i-board"/></svg><span>Analizar</span></button>
+  <button data-go="openings"><svg><use href="#i-book"/></svg><span>Aperturas</span></button>
+  <button data-go="games"><svg><use href="#i-list"/></svg><span>Partidas</span></button>
 </nav>
 
+<!-- ============ INICIO ============ -->
+<section id="vHome" class="view page">
+  <header class="ptop"><h1>Ajedrez</h1><button class="ibtn" id="homeSettings" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button></header>
+  <div class="wrap">
+    <div id="homeCont"></div>
+    <div id="homeDue"></div>
+    <div class="tiles">
+      <button class="tile" data-home="free"><svg class="c1"><use href="#i-plus"/></svg><b>Tablero libre</b><span>Mové los dos colores</span></button>
+      <button class="tile" data-home="import"><svg class="c2"><use href="#i-import"/></svg><b>Importar</b><span>De chess.com o PGN</span></button>
+      <button class="tile" data-home="openings"><svg class="c3"><use href="#i-book"/></svg><b>Aperturas</b><span id="homeOpProg">Aprendé la teoría</span></button>
+      <button class="tile" data-home="games"><svg class="c4"><use href="#i-chart"/></svg><b>Partidas</b><span>Revisá y aprendé</span></button>
+    </div>
+    <div id="homeLast"></div>
+  </div>
+</section>
+
+<!-- ============ TABLERO ============ -->
+<section id="vBoard" class="view">
+  <header class="btop">
+    <button class="ibtn" id="bBack" aria-label="Volver"><svg><use href="#i-back"/></svg></button>
+    <div class="btitle"><b id="bTitle">Análisis</b><span id="bSub"></span></div>
+    <button class="ibtn" id="bMore" aria-label="Más opciones"><svg><use href="#i-dots"/></svg></button>
+  </header>
+  <div id="stage">
+    <div id="boardArea">
+      <div class="pbar" id="pTop"></div>
+      <div id="board">
+        <div id="squares"></div>
+        <svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none"><g id="arrowLayer"></g></svg>
+        <div id="promo" hidden></div>
+      </div>
+      <div class="pbar" id="pBot"></div>
+    </div>
+    <div id="panel">
+      <div id="evalRow">
+        <div class="erow"><span id="evalPill">0.0</span><span id="evalLine"></span><span id="evalDepth"></span></div>
+        <div id="evalBar"><div id="evalFill"></div></div>
+      </div>
+      <div id="banner" hidden></div>
+      <div id="feedback"></div>
+      <div id="moves"></div>
+      <div id="editPanel" hidden>
+        <div id="palette"></div>
+        <div class="editRow">
+          <button id="edTurn" class="chip">Mueven blancas</button>
+          <button id="edClear" class="chip">Vaciar</button>
+          <button id="edStart" class="chip">Inicial</button>
+        </div>
+        <p class="small" id="edMsg">Elegí una pieza y tocá las casillas. Tocá una pieza igual para sacarla.</p>
+        <div class="btns"><button id="edCancel">Cancelar</button><button id="edDone" class="primary">Listo</button></div>
+      </div>
+      <div id="status"></div>
+      <div id="controls"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ REVISIÓN (resumen) ============ -->
+<section id="vReview" class="view page">
+  <header class="btop">
+    <button class="ibtn" id="rBack" aria-label="Volver"><svg><use href="#i-back"/></svg></button>
+    <div class="btitle"><b>Revisión</b><span id="rSub"></span></div>
+    <span class="ibtn"></span>
+  </header>
+  <div class="wrap" id="reviewBody"></div>
+</section>
+
+<!-- ============ APERTURAS ============ -->
+<section id="vOpenings" class="view page">
+  <header class="ptop"><h1>Aperturas</h1></header>
+  <div class="wrap">
+    <label class="search"><svg><use href="#i-search"/></svg><span class="sr">Buscar apertura</span>
+      <input id="opSearch" type="search" placeholder="Buscar: siciliana, gambito, caro…" autocomplete="off"></label>
+    <div id="opDue"></div>
+    <div class="chips" id="opChips">
+      <button class="chip on" data-f="all">Todas</button><button class="chip" data-f="w">Blancas</button><button class="chip" data-f="b">Negras</button><button class="chip" data-f="prog">En curso</button>
+    </div>
+    <div id="opList" class="olist"></div>
+  </div>
+</section>
+
+<!-- ============ PARTIDAS ============ -->
+<section id="vGames" class="view page">
+  <header class="ptop"><h1>Partidas</h1></header>
+  <div class="wrap">
+    <div class="card imp">
+      <b>Importar de chess.com</b>
+      <form id="ccForm" class="irow">
+        <input id="ccUser" type="text" placeholder="Tu usuario o un link de partida" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="primary" type="submit">Buscar</button>
+      </form>
+      <p class="small" id="ccMsg">Necesita internet solo para traer la partida. El análisis se hace en tu dispositivo.</p>
+      <div id="ccList"></div>
+      <button class="link" id="gPgn">o pegá un PGN</button>
+    </div>
+    <h2 class="sec">Guardadas</h2>
+    <div id="historyList"></div>
+  </div>
+</section>
+</div>
+
+<!-- ============ DIÁLOGOS ============ -->
 <dialog id="dlgMore" class="sheet">
-  <h2>Más opciones</h2>
   <div class="menu">
-    <button data-act="history"><span class="mic">🗂️</span>Partidas guardadas</button>
-    <button data-act="trainer"><span class="mic">📚</span>Entrenar aperturas</button>
-    <button data-act="edit"><span class="mic">✏️</span>Armar una posición</button>
-    <button data-act="pgn"><span class="mic">📄</span>PGN (copiar / importar)</button>
-    <button data-act="settings"><span class="mic">⚙️</span>Ajustes</button>
-    <button data-act="install" id="miInstall"><span class="mic">📲</span>Instalar app</button>
+    <button data-act="new"><svg><use href="#i-plus"/></svg>Tablero nuevo</button>
+    <button data-act="bot"><svg><use href="#i-cpu"/></svg>Jugar contra la compu</button>
+    <button data-act="edit"><svg><use href="#i-edit"/></svg>Armar una posición</button>
+    <button data-act="review"><svg><use href="#i-chart"/></svg>Resumen de la partida</button>
+    <button data-act="flip"><svg><use href="#i-flip"/></svg>Girar el tablero</button>
+    <button data-act="pgn"><svg><use href="#i-file"/></svg>PGN (copiar o pegar)</button>
+    <button data-act="settings"><svg><use href="#i-gear"/></svg>Ajustes</button>
+    <button data-act="install" id="miInstall"><svg><use href="#i-phone"/></svg>Instalar la app</button>
   </div>
   <div class="btns"><button data-close>Cerrar</button></div>
 </dialog>
 
-<dialog id="dlgNew">
-  <h2>Nueva partida</h2>
-  <button class="bigopt" id="newFree"><b>Análisis libre</b><span>Movés los dos colores y cada jugada se analiza.</span></button>
-  <div class="bigopt box">
-    <b>Contra Stockfish</b>
-    <label class="row">Tu color
-      <select id="botColor"><option value="w">Blancas</option><option value="b">Negras</option><option value="r">Al azar</option></select>
-    </label>
-    <label class="row col">Nivel: <span id="botLevelTxt"></span>
-      <input type="range" id="botLevel" min="1" max="8" step="1" value="3">
-    </label>
-    <label class="row"><span>Empezar desde la posición del tablero</span><input type="checkbox" id="botFromPos"></label>
-    <div class="btns"><button class="primary" id="newBot">Jugar</button></div>
-  </div>
-  <button class="bigopt" id="newEdit"><b>Armar una posición</b><span>Colocá las piezas donde quieras y analizala.</span></button>
-  <button class="bigopt" id="newTrainer"><b>Entrenar aperturas</b><span>Aprendé y practicá las líneas de teoría.</span></button>
-  <div class="btns"><button data-close>Cancelar</button></div>
-</dialog>
-
-<dialog id="dlgHistory">
-  <h2>Partidas guardadas</h2>
-  <div id="historyList"></div>
-  <div class="btns"><button data-close class="primary">Cerrar</button></div>
+<dialog id="dlgBot">
+  <h2>Jugar contra la compu</h2>
+  <label class="row">Jugás con
+    <select id="botColor"><option value="w">Blancas</option><option value="b">Negras</option><option value="r">Al azar</option></select>
+  </label>
+  <label class="row col">Nivel <span id="botLevelTxt"></span>
+    <input type="range" id="botLevel" min="1" max="8" step="1" value="3">
+  </label>
+  <label class="row"><span>Empezar desde la posición actual</span><input type="checkbox" id="botFromPos"></label>
+  <p class="small">Durante la partida no se muestra la evaluación. Al terminar, la revisión te muestra tus errores.</p>
+  <div class="btns"><button data-close>Cancelar</button><button class="primary" id="newBot">Jugar</button></div>
 </dialog>
 
 <dialog id="dlgTrainer">
-  <h2>Entrenar aperturas</h2>
-  <div id="trStep1">
-    <input id="trSearch" type="search" placeholder="Buscar apertura (ej. siciliana, italian, caro)">
-    <div id="trFamilies" class="list"></div>
-  </div>
-  <div id="trStep2" hidden>
-    <p id="trFamTitle"></p>
-    <label class="row">Línea
-      <select id="trVariation"></select>
-    </label>
-    <label class="row">Jugás con
-      <select id="trColor"><option value="w">Blancas</option><option value="b">Negras</option></select>
-    </label>
-    <label class="row">Modo
-      <select id="trMode"><option value="learn">Aprender (te muestra la jugada)</option><option value="practice">Practicar (la buscás vos)</option></select>
-    </label>
-    <p class="small" id="trProgress"></p>
-    <div class="btns"><button id="trBack">Atrás</button><button id="trGo" class="primary">Empezar</button></div>
-  </div>
-  <div class="btns"><button data-close>Cerrar</button></div>
+  <h2 id="trFamTitle"></h2>
+  <label class="row">Línea <select id="trVariation"></select></label>
+  <label class="row">Jugás con <select id="trColor"><option value="w">Blancas</option><option value="b">Negras</option></select></label>
+  <div class="seg" id="trMode"><button data-m="learn">Aprender</button><button data-m="practice" class="on">Practicar</button></div>
+  <p class="small" id="trModeTxt"></p>
+  <p class="small" id="trProgress"></p>
+  <div class="btns"><button data-close>Cancelar</button><button id="trGo" class="primary">Empezar</button></div>
 </dialog>
 
 <dialog id="dlgInstall">
@@ -143,40 +202,34 @@
   <h2>Ajustes</h2>
   <label class="row">Profundidad de análisis
     <select id="setDepth">
-      <option value="auto">Automático (recomendado)</option>
-      <option value="10">Rápido (10)</option>
-      <option value="12">Rápido+ (12)</option>
-      <option value="15">Equilibrado (15)</option>
-      <option value="18">Preciso (18)</option>
-      <option value="21">Muy preciso (21)</option>
+      <option value="auto">Automática</option>
+      <option value="10">Rápida (10)</option>
+      <option value="12">Rápida+ (12)</option>
+      <option value="15">Equilibrada (15)</option>
+      <option value="18">Precisa (18)</option>
+      <option value="21">Muy precisa (21)</option>
     </select>
   </label>
   <p class="small" id="autoInfo"></p>
-  <label class="row"><span>Barra de evaluación</span><input type="checkbox" id="setEval"></label>
+  <label class="row"><span>Evaluación y mejor línea</span><input type="checkbox" id="setEval"></label>
   <label class="row"><span>Flecha de la mejor jugada al equivocarme</span><input type="checkbox" id="setArrows"></label>
-  <label class="row"><span>Marcar casillas legales</span><input type="checkbox" id="setDots"></label>
+  <label class="row"><span>Marcar jugadas posibles</span><input type="checkbox" id="setDots"></label>
   <label class="row"><span>Coordenadas</span><input type="checkbox" id="setCoords"></label>
   <label class="row"><span>Sonido</span><input type="checkbox" id="setSound"></label>
-  <label class="row"><span>Vibración en errores graves</span><input type="checkbox" id="setVibrate"></label>
-  <p class="small">Motor: Stockfish 18 lite (WASM), todo local. La app funciona sin internet una vez abierta por primera vez.</p>
+  <label class="row"><span>Vibrar en errores graves</span><input type="checkbox" id="setVibrate"></label>
+  <p class="small">Motor: Stockfish 18 (WASM), todo en tu dispositivo. Funciona sin internet.</p>
   <div class="btns"><button class="primary" data-close>Listo</button></div>
 </dialog>
 
 <dialog id="dlgPgn">
   <h2>PGN</h2>
-  <textarea id="pgnText" spellcheck="false" rows="10"></textarea>
+  <textarea id="pgnText" spellcheck="false" rows="9"></textarea>
   <p class="small" id="pgnMsg"></p>
   <div class="btns">
     <button id="pgnCopy">Copiar</button>
     <button id="pgnImport">Importar lo pegado</button>
     <button class="primary" data-close>Cerrar</button>
   </div>
-</dialog>
-
-<dialog id="dlgSummary">
-  <h2>Resumen de la partida</h2>
-  <div id="summaryBody"></div>
-  <div class="btns"><button class="primary" data-close>Cerrar</button></div>
 </dialog>
 
 <script type="module" src="app.js"></script>

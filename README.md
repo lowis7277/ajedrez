@@ -5,10 +5,13 @@ Tablero para jugar con los dos colores. Cada jugada se clasifica al estilo de ch
 **App:** https://lowis7277.github.io/ajedrez/ — se publica desde la rama `gh-pages`, que se copia sola desde `main` en cada push. (en el celu: menú del navegador → "Agregar a pantalla de inicio" / "Instalar app").
 
 ## Qué tiene
+- **Revisión de partida**: resumen del entrenador, precisión de cada jugador, nivel estimado, gráfico de evaluación, momentos clave, conteo de jugadas por clasificación y nota por fase (apertura, medio juego, final).
+- **Importar de chess.com**: escribí tu usuario (lista tus últimas partidas), pegá el link de una partida o el PGN, o usá "Compartir" desde la app de chess.com (con la app instalada en Android). Solo esto necesita internet.
+- **Versión para PC**: tablero y panel lado a lado, con atajos de teclado (← → Inicio Fin, `f` para girar).
 - **Análisis de cada jugada** con explicación en castellano (sin internet): piezas colgadas, mates, ataques dobles, material ganado o perdido, desarrollo, enroque…
 - **Reintentar**: después de un error volvés a esa posición y buscás vos la mejor jugada.
 - **Ver la línea del motor** paso a paso, con flechas.
-- **Jugar contra Stockfish** en 8 niveles (de ~600 a 2600+).
+- **Jugar contra la compu** en 8 niveles (menú ⋮ → Jugar contra la compu).
 - **Variantes**: jugar otra cosa desde una jugada anterior sin perder la partida.
 - **Editor de posición** para armar cualquier posición.
 - **Partidas guardadas** (historial) y PGN.

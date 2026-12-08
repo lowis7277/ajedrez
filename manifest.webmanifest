@@ -1,17 +1,39 @@
 {
-  "name": "Ajedrez · Análisis",
+  "name": "Ajedrez",
   "short_name": "Ajedrez",
-  "description": "Tablero de ajedrez con clasificación de jugadas por Stockfish, 100% offline.",
+  "description": "Analizá y revisá tus partidas con Stockfish, sin internet. Importá partidas de chess.com y entrená aperturas.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#262421",
-  "theme_color": "#262421",
+  "orientation": "any",
+  "background_color": "#15171C",
+  "theme_color": "#15171C",
   "lang": "es",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }
