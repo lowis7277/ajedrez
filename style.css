@@ -457,3 +457,6 @@ button.fb-ic { border: 0; padding: 0; cursor: help; font: inherit; }
 .confetti i { position: absolute; top: 40%; width: 9px; height: 14px; border-radius: 2px; opacity: 0; animation: conf 1.4s cubic-bezier(.15,.7,.4,1) forwards; }
 @keyframes conf { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); } }
 #boardArea { position: relative; }
+
+#toast { display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); }
+#toast button { border: 0; background: none; color: var(--accent); font-weight: 800; font-size: 14px; padding: 4px 2px; white-space: nowrap; }

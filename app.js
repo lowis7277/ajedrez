@@ -771,8 +771,10 @@ function renderFeedback() {
     return;
   }
   if (v === 0) {
-    const msg = state.mode === 'bot' ? 'Empieza la partida.' : 'Mové una pieza para empezar.';
-    fb.innerHTML = `<div class="fb-ic coach">${COACH}</div><div class="fb-tx"><div class="fb-h"><span class="ttl">${msg}</span></div><div class="fb-p">Cada jugada se analiza y se explica con Stockfish, en tu dispositivo.</div></div>`;
+    const custom = state.startFen !== START_FEN && state.mode !== 'bot';
+    const msg = state.mode === 'bot' ? 'Empieza la partida.' : custom ? `Posición cargada · ${new Chess(state.startFen).turn() === 'w' ? 'mueven blancas' : 'mueven negras'}` : 'Mové una pieza para empezar.';
+    const sub = custom ? 'Arriba tenés la evaluación y la mejor línea. Mové una pieza para seguir analizando.' : 'Cada jugada se analiza y se explica con Stockfish, en tu dispositivo.';
+    fb.innerHTML = `<div class="fb-ic coach">${COACH}</div><div class="fb-tx"><div class="fb-h"><span class="ttl">${msg}</span></div><div class="fb-p">${sub}</div></div>`;
     return;
   }
   const mv = state.moves[v - 1];
@@ -1204,8 +1206,9 @@ function editTap(sq) {
   $('#edMsg').textContent = 'Elegí una pieza y tocá las casillas. Tocá una pieza igual para sacarla.';
   render();
 }
-function editFen() {
-  const ed = state.edit; const rows = [];
+function editFen() { return boardFen(state.edit.board, state.edit.turn); }
+function boardFen(board, turn) {
+  const ed = { board, turn }; const rows = [];
   for (let r = 8; r >= 1; r--) {
     let row = '', empty = 0;
     for (const f of FILES) {
@@ -1223,8 +1226,7 @@ function editFen() {
   if (has('e8', 'bK')) { if (has('h8', 'bR')) cast += 'k'; if (has('a8', 'bR')) cast += 'q'; }
   return `${rows.join('/')} ${ed.turn} ${cast || '-'} - 0 1`;
 }
-function editValidate(fen) {
-  const ed = state.edit;
+function editValidate(fen, ed = state.edit) {
   const vals = Object.values(ed.board);
   if (vals.filter((p) => p === 'wK').length !== 1) return 'Falta el rey blanco.';
   if (vals.filter((p) => p === 'bK').length !== 1) return 'Falta el rey negro.';
@@ -1272,7 +1274,14 @@ async function importImage(blob) {
     cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
     url = URL.createObjectURL(await new Promise((res) => cv.toBlob(res)));
   } catch { url = URL.createObjectURL(blob); }
-  startEditor(null, { board: r.board, turn: r.turn, image: { url, samples: r.samples } });
+  const preset = { board: r.board, turn: r.turn, image: { url, samples: r.samples } };
+  const fen = boardFen(r.board, r.turn);
+  if (editValidate(fen, { board: r.board, turn: r.turn })) { startEditor(null, preset); return true; }
+  // posición válida: directo al análisis, con la opción de corregirla
+  if (state.edit) { state.edit = null; $('#editPanel').hidden = true; renderEdImage(); }
+  newGame({ mode: 'free', startFen: fen, flipped: r.flipped });
+  render();
+  toast(`Posición de la captura · ${r.turn === 'w' ? 'mueven blancas' : 'mueven negras'}`, { label: 'Corregir', fn: () => { const f = state.flipped; startEditor(null, preset); state.flipped = f; render(); } });
   return true;
 }
 function pickImage() {
@@ -1288,6 +1297,23 @@ document.addEventListener('paste', (e) => {
   if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return;
   const txt = (e.clipboardData?.getData('text') || '').trim(); if (!txt) return;
   if (importText(txt)) e.preventDefault();
+});
+let lastPaste = 0;
+document.addEventListener('paste', () => { lastPaste = Date.now(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'v' || e.repeat) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return;
+  const t0 = Date.now();
+  setTimeout(async () => {
+    if (lastPaste >= t0 || !navigator.clipboard || !navigator.clipboard.read) return;
+    try {
+      for (const it of await navigator.clipboard.read()) {
+        const type = it.types.find((x) => x.startsWith('image/'));
+        if (type) { importImage(await it.getType(type)); return; }
+      }
+      const txt = await navigator.clipboard.readText(); if (txt) importText(txt.trim());
+    } catch {}
+  }, 200);
 });
 document.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) e.preventDefault(); });
 document.addEventListener('drop', (e) => {
@@ -2310,10 +2336,15 @@ function showInstallHint() {
   document.body.appendChild(d);
   setTimeout(() => d.remove(), 12000);
 }
-function toast(t) {
+function toast(t, action = null) {
   $('#toast')?.remove();
   const d = document.createElement('div'); d.id = 'toast'; d.textContent = t; document.body.appendChild(d);
-  setTimeout(() => d.remove(), 3500);
+  if (action) {
+    const b = document.createElement('button'); b.textContent = action.label;
+    b.onclick = () => { d.remove(); action.fn(); };
+    d.appendChild(b);
+  }
+  setTimeout(() => d.remove(), action ? 7000 : 3500);
 }
 
 /* ================= inicio ================= */
