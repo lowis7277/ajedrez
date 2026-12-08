@@ -1,5 +1,7 @@
 import { Chess } from './lib/chess.js';
-import { explain } from './explain.js';
+import { explain, describe } from './explain.js';
+import { recognize, learn } from './vision.js';
+import { OPINFO } from './openings.js';
 
 /* ================= utilidades ================= */
 const $ = (s) => document.querySelector(s);
@@ -41,6 +43,26 @@ const CLS = {
   miss:       { name: 'Omisión',      phrase: 'es una omisión',        icon: '×' },
   blunder:    { name: 'Error grave',  phrase: 'es un error grave',     icon: '??' },
 };
+/* Qué significa cada cosa (se abre tocando el símbolo, la precisión, etc.) */
+const GLOSS = {
+  brilliant: 'Un sacrificio de material que funciona: entregás una pieza y la posición queda igual de buena o mejor. Son difíciles de ver y no son la única jugada razonable.',
+  great: 'La única jugada buena de la posición, o la que cambia el rumbo de la partida: cualquier otra era bastante peor.',
+  best: 'La jugada que más le gusta al motor en esa posición.',
+  excellent: 'Casi tan buena como la mejor: no perdés prácticamente nada.',
+  good: 'Una jugada correcta, aunque había algo un poco mejor.',
+  book: 'Una jugada conocida de la teoría de aperturas. No se evalúa: es lo que se juega en esa posición.',
+  inaccuracy: 'Pierde algo de ventaja, pero sin consecuencias graves. Había una jugada claramente mejor.',
+  mistake: 'Empeora bastante tu posición: le das al rival una oportunidad real.',
+  miss: 'El rival se había equivocado y no lo aprovechaste: había una jugada que ganaba ventaja y se te pasó.',
+  blunder: 'Pierde mucho de golpe: material importante, la partida o un mate.',
+};
+const GLOSS_X = {
+  accuracy: ['Precisión', 'Qué tan cerca estuvieron tus jugadas de las del motor, de 0 a 100. Se calcula con cuánto bajó tu probabilidad de ganar en cada jugada: si nunca bajó, es 100. Arriba de 90 es muy bueno; entre 70 y 80 es una partida normal de club.'],
+  level: ['Nivel estimado', 'Una estimación aproximada de la fuerza con la que jugaste esta partida, según tu precisión. Varía mucho de una partida a otra: tomalo como referencia, no como tu rating.'],
+  key: ['Momentos clave', 'Las jugadas que más cambiaron la partida: errores, omisiones y jugadas geniales o muy buenas. Si sabemos quién sos, se muestran solo las tuyas.'],
+  phases: ['Fases de la partida', 'La apertura llega hasta que se sale de la teoría (o la jugada 10). El final empieza cuando queda poco material, sin contar peones. Cada fase recibe el símbolo según tu precisión en ella.'],
+  winpct: ['Probabilidad de ganar', 'El motor no solo dice quién está mejor: lo pasa a una probabilidad de ganar (de 0 a 100 %) según la evaluación. Cada jugada se clasifica según cuánto bajó esa probabilidad respecto de la mejor jugada.'],
+};
 const CLS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 const BAD = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 const KEY = new Set(['brilliant', 'great', 'mistake', 'miss', 'blunder']);
@@ -52,7 +74,7 @@ function clsByLoss(loss) {
 }
 
 /* ================= ajustes y almacenamiento ================= */
-const LS = { settings: 'ajedrez.settings', game: 'ajedrez.game', cache: 'ajedrez.cache', history: 'ajedrez.history', srs: 'ajedrez.srs', installHint: 'ajedrez.installHint', ccUser: 'ajedrez.ccUser', lastBot: 'ajedrez.lastBot' };
+const LS = { settings: 'ajedrez.settings', game: 'ajedrez.game', cache: 'ajedrez.cache', history: 'ajedrez.history', srs: 'ajedrez.srs', installHint: 'ajedrez.installHint', ccUser: 'ajedrez.ccUser', lastBot: 'ajedrez.lastBot', rep: 'ajedrez.rep', streak: 'ajedrez.streak' };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const settings = Object.assign(
@@ -152,7 +174,8 @@ const opShort = (n) => {
   if (!n) return '';
   const s = n.slice(4); const i = s.indexOf(':');
   const fam = i < 0 ? s : s.slice(0, i);
-  return typeof ES !== 'undefined' && ES[fam] ? ES[fam] + (i < 0 ? '' : s.slice(i)) : s;
+  const es = (OPINFO[fam] && OPINFO[fam].es) || (typeof ES !== 'undefined' && ES[fam]);
+  return es ? es + (i < 0 ? '' : s.slice(i)) : s;
 };
 
 /* ================= motor ================= */
@@ -400,7 +423,7 @@ function explainMove(v) {
 }
 
 /* ================= navegación entre secciones ================= */
-const VIEWS = { home: '#vHome', board: '#vBoard', review: '#vReview', openings: '#vOpenings', games: '#vGames' };
+const VIEWS = { home: '#vHome', board: '#vBoard', review: '#vReview', openings: '#vOpenings', opening: '#vOpening', games: '#vGames' };
 let curView = 'home';
 function show(v, fromPop = false) {
   if (!VIEWS[v]) v = 'home';
@@ -415,7 +438,7 @@ function show(v, fromPop = false) {
     el.addEventListener('animationend', () => el.classList.remove('in-fwd', 'in-back'), { once: true });
   }
   document.body.classList.toggle('v-board', v === 'board');
-  const navKey = v === 'review' ? 'games' : v;
+  const navKey = v === 'review' ? 'games' : v === 'opening' ? 'openings' : v;
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.go === navKey));
   if (!fromPop) history.pushState({ v }, '');
   refresh();
@@ -435,6 +458,7 @@ function refresh() {
     if (curView === 'home') renderHome();
     else if (curView === 'review') renderReview();
     else if (curView === 'openings') renderOpenings();
+    else if (curView === 'opening') renderOpening();
     else if (curView === 'games') renderHistory();
     pump();
   }
@@ -676,7 +700,7 @@ function renderTitle() {
   let t = 'Análisis', s = '';
   const op = state.preview || state.retry ? '' : opShort(openingName(state.view));
   if (state.edit) { t = 'Armar una posición'; s = 'Tocá las casillas para poner piezas'; }
-  else if (state.trainer) { t = 'Aperturas'; s = state.trainer.title; }
+  else if (state.trainer) { t = famLabel(state.trainer.title.split(':')[0].trim()); s = (state.trainer.learn ? 'Lección' : 'Práctica') + (op ? ' · ' + op : ''); }
   else {
     if (state.headers && (state.headers.White || state.headers.Black)) t = `${playerName('w', true)} vs ${playerName('b', true)}`;
     else if (state.mode === 'bot') t = `Contra la compu · nivel ${state.bot.level}`;
@@ -756,7 +780,7 @@ function renderFeedback() {
   const num = state.fens[v - 1].split(' ')[5] + (mv.color === 'w' ? '.' : '…');
   const e = evalText(state.fens[v], getAn(state.fens[v]));
   const evHtml = e ? `<span class="ev ${e.w ? 'w' : ''}">${e.txt}</span>` : '';
-  const left = state.reviewing ? `<div class="fb-ic coach">${COACH}</div>` : res ? `<div class="fb-ic c-${res.cls}">${icon(res.cls)}</div>` : '<div class="fb-ic c-pending">…</div>';
+  const left = state.reviewing ? `<div class="fb-ic coach">${COACH}</div>` : res ? `<button class="fb-ic c-${res.cls}" data-info="${res.cls}" data-v="${v}" aria-label="Qué significa">${icon(res.cls)}</button>` : '<div class="fb-ic c-pending">…</div>';
   if (!res) {
     fb.innerHTML = `${left}<div class="fb-tx"><div class="fb-h"><span class="ttl">${num} ${fmt(mv.san)}</span>${evHtml}</div><div class="fb-p">${over || 'Analizando la jugada…'}</div></div>`;
     return;
@@ -771,7 +795,7 @@ function renderFeedback() {
   if (over && v === state.moves.length && !state.reviewing && state.moves.length >= 6) acts.push(`<button data-a="review" class="act prim">${ic('chart')}Ver la revisión</button>`);
   const mark = state.reviewing ? mi(res.cls) + ' ' : '';
   fb.innerHTML = `${left}<div class="fb-tx">
-    <div class="fb-h"><span class="ttl">${mark}${num} ${fmt(mv.san)} <span class="t-${res.cls}">${CLS[res.cls].phrase}</span></span>${evHtml}</div>
+    <div class="fb-h"><span class="ttl">${mark}${num} ${fmt(mv.san)} <button class="t-${res.cls} infolink" data-info="${res.cls}" data-v="${v}">${CLS[res.cls].phrase}</button></span>${evHtml}</div>
     <div class="fb-p">${p}</div>
     ${more ? (state.expand ? `<div class="fb-more">${more}</div>` : '<button class="morebtn" data-a="more">Ver más</button>') : ''}
     ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}</div>`;
@@ -1130,18 +1154,35 @@ function renderPreviewFeedback(fb) {
     if (m.color === 'w') seq += `<span class="pn">${n}.</span>`; else if (i === 0) seq += `<span class="pn">${n}…</span>`;
     seq += `<span class="pm ${i === p.k - 1 ? 'cur' : ''}" data-k="${i + 1}">${figHtml(m.san)}</span> `;
   });
-  fb.innerHTML = `<div class="fb-ic coach">${COACH}</div><div class="fb-tx"><div class="fb-h"><span class="ttl">${esc(p.label)}</span></div><div class="pseq">${seq}</div><div class="small">Tocá ▶ o una jugada para avanzar.</div></div>`;
+  // explicación corta de la jugada que se acaba de ver en la línea
+  let why = 'Tocá ▶ o una jugada para avanzar.';
+  if (p.k > 0) {
+    const m = p.moves[p.k - 1];
+    let d = [];
+    try { d = describe(p.fens[p.k - 1], m, { fmt, ply: p.k }); } catch {}
+    const c = new Chess(p.fens[p.k]);
+    const txt = c.isCheckmate() ? '¡Jaque mate!' : d[0] || (m.captured ? 'Cambia material.' : 'Mejora la posición.');
+    why = `<b class="san">${figHtml(m.san)}</b>: ${txt}`;
+  }
+  const e = p.k > 0 ? evalText(p.fens[p.k], getAn(p.fens[p.k])) : null;
+  fb.innerHTML = `<div class="fb-ic coach">${COACH}</div><div class="fb-tx"><div class="fb-h"><span class="ttl">${esc(p.label)}</span>${e ? `<span class="ev ${e.w ? 'w' : ''}">${e.txt}</span>` : ''}</div><div class="pseq">${seq}</div><div class="fb-p pwhy">${why}</div></div>`;
 }
 
 /* ================= editor de posición ================= */
 const PAL = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
-function startEditor(fromFen) {
+function startEditor(fromFen, preset = null) {
   if (state.trainer) exitTrainer(true);
   state.reviewing = false;
-  const c = new Chess(fromFen || START_FEN);
-  const board = {};
-  for (const row of c.board()) for (const p of row) if (p) board[p.square] = p.color + p.type.toUpperCase();
-  state.edit = { board, turn: c.turn(), tool: 'wP' };
+  let board = {}, turn = 'w';
+  if (preset) { board = { ...preset.board }; turn = preset.turn; }
+  else {
+    const c = new Chess(fromFen || START_FEN);
+    for (const row of c.board()) for (const p of row) if (p) board[p.square] = p.color + p.type.toUpperCase();
+    turn = c.turn();
+  }
+  state.edit = { board, turn, tool: 'wP', image: preset && preset.image || null };
+  renderEdImage();
+  $('#edMsg').textContent = state.edit.image ? 'Así leí la captura. Compará con la imagen, corregí lo que haga falta y tocá Listo.' : 'Elegí una pieza y tocá las casillas. Tocá una pieza igual para sacarla.';
   state.preview = null; state.retry = null; state.selected = null;
   $('#editPanel').hidden = false;
   renderPalette();
@@ -1197,12 +1238,81 @@ $('#palette').addEventListener('click', (e) => { const b = e.target.closest('but
 $('#edTurn').onclick = () => { state.edit.turn = state.edit.turn === 'w' ? 'b' : 'w'; renderPalette(); render(); };
 $('#edClear').onclick = () => { state.edit.board = {}; render(); };
 $('#edStart').onclick = () => { const t = state.edit.tool; startEditor(START_FEN); state.edit.tool = t; renderPalette(); };
-$('#edCancel').onclick = () => { state.edit = null; $('#editPanel').hidden = true; render(); };
+$('#edCancel').onclick = () => { state.edit = null; $('#editPanel').hidden = true; renderEdImage(); render(); };
+$('#edRotate').onclick = () => {
+  // la captura estaba al revés: dar vuelta la posición (a1 ↔ h8)
+  const ed = state.edit, nb = {}, ns = {};
+  const rot = (sq) => FILES[7 - FILES.indexOf(sq[0])] + (9 - +sq[1]);
+  for (const [sq, p] of Object.entries(ed.board)) nb[rot(sq)] = p;
+  if (ed.image) { for (const [sq, v] of Object.entries(ed.image.samples)) ns[rot(sq)] = v; ed.image.samples = ns; }
+  ed.board = nb; state.flipped = !state.flipped; render();
+};
+function renderEdImage() {
+  const box = $('#edImg'), im = state.edit && state.edit.image;
+  $('#edRotate').hidden = !im;
+  box.hidden = !im;
+  box.innerHTML = im ? `<img src="${im.url}" alt="Captura importada">` : '';
+}
+$('#gImg').onclick = pickImage;
+$('#edImg').onclick = () => $('#edImg').classList.toggle('big');
+
+/* ================= importar una captura de pantalla ================= */
+async function importImage(blob) {
+  if (!blob || !/^image\//.test(blob.type)) return false;
+  toast('Leyendo la captura…');
+  let r = null;
+  try { r = await recognize(blob); } catch (e) { console.error(e); }
+  if (!r) { toast('No encontré un tablero en la imagen. Probá con una captura donde se vea entero.'); return false; }
+  if (curView !== 'board') show('board');
+  state.flipped = r.flipped;
+  let url;
+  try {
+    const c = r.crop, bmp = await createImageBitmap(blob, c.x, c.y, c.w, c.h);
+    const cv = document.createElement('canvas'); cv.width = Math.min(600, bmp.width); cv.height = cv.width * bmp.height / bmp.width;
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    url = URL.createObjectURL(await new Promise((res) => cv.toBlob(res)));
+  } catch { url = URL.createObjectURL(blob); }
+  startEditor(null, { board: r.board, turn: r.turn, image: { url, samples: r.samples } });
+  return true;
+}
+function pickImage() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => inp.files[0] && importImage(inp.files[0]);
+  inp.click();
+}
+/* Pegar (Ctrl+V): una imagen, un PGN, un FEN o un link de chess.com */
+document.addEventListener('paste', (e) => {
+  const items = [...(e.clipboardData?.items || [])];
+  const img = items.find((i) => i.type.startsWith('image/'));
+  if (img) { e.preventDefault(); importImage(img.getAsFile()); return; }
+  if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return;
+  const txt = (e.clipboardData?.getData('text') || '').trim(); if (!txt) return;
+  if (importText(txt)) e.preventDefault();
+});
+document.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) e.preventDefault(); });
+document.addEventListener('drop', (e) => {
+  const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/'));
+  if (f) { e.preventDefault(); importImage(f); }
+});
+function importText(txt) {
+  if (ccLink(txt)) { show('games'); $('#ccUser').value = ccLink(txt)[0]; ccSearch(ccLink(txt)[0]); return true; }
+  if (/^\s*([rnbqkpRNBQKP1-8]+\/){7}[rnbqkpRNBQKP1-8]+(\s|$)/.test(txt)) {
+    try { const c = new Chess(txt.split(/\s+/).length < 4 ? txt.split(/\s+/)[0] + ' w - - 0 1' : txt); newGame({ mode: 'free', startFen: c.fen() }); show('board'); toast('Posición cargada'); return true; } catch { return false; }
+  }
+  if (/\d+\.\s*\S/.test(txt) && importPgn(txt.includes('[') ? txt.slice(txt.indexOf('[')) : txt)) { toast('Partida importada'); return true; }
+  return false;
+}
 $('#edDone').onclick = () => {
   const fen = editFen();
   const err = editValidate(fen);
   if (err) { $('#edMsg').innerHTML = `<span class="err">${err}</span>`; errSound(); return; }
-  state.edit = null; $('#editPanel').hidden = true;
+  if (state.edit.image) {
+    // aprender cómo se ven las piezas de esta captura para leer mejor las próximas
+    const smp = state.edit.image.samples;
+    learn(Object.entries(state.edit.board).filter(([sq]) => smp[sq]).map(([sq, p]) => ({ t: p[1], vec: smp[sq] })));
+    URL.revokeObjectURL(state.edit.image.url);
+  }
+  state.edit = null; $('#editPanel').hidden = true; renderEdImage();
   newGame({ mode: 'free', startFen: fen });
   render();
 };
@@ -1340,13 +1450,13 @@ function renderReview() {
   h += `<div class="coachrow"><span class="avatar">${COACH}</span><p class="bubble">${pending ? 'Estoy revisando tu partida jugada por jugada. En un momento te cuento cómo te fue.' : coachSummary(acc)}</p></div>`;
   const who = (c) => (state.me === c ? 'Vos' : esc(playerName(c, true)));
   const accCard = (c) => `<div class="${state.me === c ? 'me' : ''}"><span class="who"><span class="sw ${c}" style="width:12px;height:12px;border-radius:3px;border:1px solid #5A5F6A;background:${c === 'w' ? '#ECEEF2' : '#0E0F12'}"></span>${who(c)}</span>
-    <span class="n">${acc[c] ?? '—'}</span><span class="small">${acc[c] != null && nMoves(c) >= 10 ? `precisión · nivel estimado ~${accToElo(acc[c])}` : 'precisión'}</span></div>`;
+    <span class="n">${acc[c] ?? '—'}</span><span class="small">${acc[c] != null && nMoves(c) >= 10 ? `<button class="infolink" data-info="accuracy">precisión</button> · <button class="infolink" data-info="level">nivel estimado ~${accToElo(acc[c])}</button>` : '<button class="infolink" data-info="accuracy">precisión</button>'}</span></div>`;
   const nMoves = (c) => state.moves.filter((m, i) => m.color === c && results[i + 1] && results[i + 1].cls !== 'book').length;
   h += `<div class="accs">${accCard('w')}${accCard('b')}</div>`;
   h += `<div class="gcard">${evalGraph()}</div>`;
   const ms = keyMoments();
   if (ms.length && !pending) {
-    h += `<div class="krow">${ms.map((v) => { const m = state.moves[v - 1]; const r = results[v]; return `<button class="kchip" data-k="${v}">${mi(r.cls)}${state.fens[v - 1].split(' ')[5]}${m.color === 'w' ? '.' : '…'} ${figHtml(m.san)}</button>`; }).join('')}</div>`;
+    h += `<div class="sechd"><span>Momentos clave</span><button class="infobtn" data-info="key" aria-label="Qué son">?</button></div><div class="krow">${ms.map((v) => { const m = state.moves[v - 1]; const r = results[v]; return `<button class="kchip" data-k="${v}">${mi(r.cls)}${state.fens[v - 1].split(' ')[5]}${m.color === 'w' ? '.' : '…'} ${figHtml(m.san)}</button>`; }).join('')}</div>`;
   }
   h += `<div class="rbtns">${ms.length ? `<button class="btn primary wide" data-r="start">Ver momentos clave</button>` : ''}<button class="btn wide" data-r="walk">Jugada por jugada</button></div>`;
   // tabla de clasificaciones
@@ -1355,13 +1465,13 @@ function renderReview() {
   h += `<div class="ctable"><div class="hd"><span style="flex:1"></span><span class="n">${who('w')}</span><span class="n">${who('b')}</span></div>`;
   for (const k of CLS_ORDER) {
     const a = cnt.w[k] || 0, b = cnt.b[k] || 0;
-    h += `<div class="r ${a + b ? '' : 'zero'}">${mi(k)}<span class="nm">${CLS[k].name}</span><span class="n ${a ? 'h t-' + k : ''}">${a}</span><span class="n ${b ? 'h t-' + k : ''}">${b}</span></div>`;
+    h += `<div class="r ${a + b ? '' : 'zero'}" data-info="${k}">${mi(k)}<span class="nm">${CLS[k].name}</span><span class="n ${a ? 'h t-' + k : ''}">${a}</span><span class="n ${b ? 'h t-' + k : ''}">${b}</span></div>`;
   }
-  h += '</div>';
+  h += '<div class="small tip">Tocá una fila para ver qué significa.</div></div>';
   // fases
   const ph = phases();
   const cell = (g) => `<span class="g">${g ? mi(g) : '<span class="small">—</span>'}</span>`;
-  h += `<div class="phases"><span></span><span class="ph">Apertura</span><span class="ph">Medio juego</span><span class="ph">Final</span>`;
+  h += `<div class="phases" data-info="phases"><span></span><span class="ph">Apertura</span><span class="ph">Medio juego</span><span class="ph">Final</span>`;
   for (const c of ['w', 'b']) h += `<span class="who">${who(c)}</span>${ph.map(([a, b]) => cell(gradeOf(a, b, c))).join('')}`;
   h += '</div>';
   h += `<p class="small">El nivel estimado es orientativo: sale de la precisión de las jugadas.</p>`;
@@ -1405,8 +1515,10 @@ function miniBoard(fen, last, flipped) {
 function srsStats() {
   const srs = load(LS.srs, {}); const now = Date.now();
   const due = {}; let nDue = 0, learned = 0;
+  const R = repGet(), useRep = R.w.length + R.b.length > 0;
   for (const [k, r] of Object.entries(srs)) {
     const title = k.split('|')[0], color = k.split('|')[1];
+    if (useRep && !R[color].includes(title.split(':')[0].trim())) { if (r.box >= 2) learned++; continue; }
     if (r.box >= 2) learned++;
     if (r.due <= now) { nDue++; const id = title + '|' + color; due[id] = (due[id] || 0) + 1; }
   }
@@ -1431,7 +1543,8 @@ function renderHome() {
   $('#homeCont').innerHTML = cont;
   const s = srsStats();
   $('#homeDue').innerHTML = dueCard(s);
-  $('#homeOpProg').textContent = s.learned ? `${s.learned} ${s.learned === 1 ? 'línea aprendida' : 'líneas aprendidas'}` : 'Aprendé la teoría';
+  const st = streakNow();
+  $('#homeOpProg').textContent = (st ? `Racha de ${st} ${st === 1 ? 'día' : 'días'} · ` : '') + (s.learned ? `${s.learned} ${s.learned === 1 ? 'línea aprendida' : 'líneas aprendidas'}` : 'Aprendé la teoría');
   const last = load(LS.history, []).find((h) => h.id !== state.id && h.acc && (h.acc.w != null || h.acc.b != null));
   if (last) {
     const a = last.me ? last.acc[last.me] : (last.acc.w ?? last.acc.b);
@@ -1583,7 +1696,7 @@ function importPgn(txt, opts = {}) {
 /* ================= aperturas ================= */
 const ALIAS = { siciliana: 'sicilian', italiana: 'italian', española: 'ruy lopez', espanola: 'ruy lopez', francesa: 'french', inglesa: 'english', escandinava: 'scandinavian', holandesa: 'dutch', eslava: 'slav', india: 'indian', dama: "queen's", rey: "king's", 'caro': 'caro-kann', 'caro-kann': 'caro-kann', escocesa: 'scotch', vienesa: 'vienna', petrov: 'petrov', alekhine: 'alekhine', pirc: 'pirc', moderna: 'modern', londres: 'london', gambito: 'gambit', defensa: 'defense', apertura: 'opening', catalana: 'catalan', benoni: 'benoni', grunfeld: 'grünfeld', nimzoindia: 'nimzo-indian', nimzo: 'nimzo', budapest: 'budapest', evans: 'evans', rusa: 'russian', polaca: 'polish', holandés: 'dutch' };
 var ES = { 'Sicilian Defense': 'Siciliana', 'Italian Game': 'Italiana', 'Ruy Lopez': 'Española (Ruy López)', 'French Defense': 'Francesa', 'Caro-Kann Defense': 'Caro-Kann', "Queen's Gambit Declined": 'Gambito de dama rehusado', "Queen's Gambit Accepted": 'Gambito de dama aceptado', 'English Opening': 'Inglesa', 'Scandinavian Defense': 'Escandinava', 'Slav Defense': 'Eslava', "King's Indian Defense": 'India de rey', 'Nimzo-Indian Defense': 'Nimzoindia', 'Dutch Defense': 'Holandesa', 'Scotch Game': 'Escocesa', 'Vienna Game': 'Vienesa', 'Petrov\'s Defense': 'Petrov', 'Alekhine Defense': 'Alekhine', 'Pirc Defense': 'Pirc', 'Modern Defense': 'Moderna', 'Grünfeld Defense': 'Grünfeld', 'Catalan Opening': 'Catalana', "King's Gambit Accepted": 'Gambito de rey aceptado', "King's Gambit Declined": 'Gambito de rey rehusado', 'London System': 'Sistema Londres', "Queen's Indian Defense": 'India de dama', 'Benoni Defense': 'Benoni', 'Four Knights Game': 'Cuatro caballos', 'Philidor Defense': 'Philidor', 'Two Knights Defense': 'Dos caballos' };
-const famLabel = (n) => ES[n] ? `${ES[n]}` : n;
+const famLabel = (n) => (OPINFO[n] && OPINFO[n].es) || ES[n] || n;
 let FAM = null, FAMLEAVES = new Map();
 function families() {
   const fam = new Map();
@@ -1613,12 +1726,19 @@ function renderOpenings() {
   if (opFilter === 'prog') list = list.filter(([n]) => prog[n]);
   list.sort((a, b) => (prog[b[0]] ? 1 : 0) - (prog[a[0]] ? 1 : 0) || b[1].length - a[1].length);
   list = list.slice(0, 60);
-  $('#opList').innerHTML = list.map(([name, idxs]) => {
+  const R = repGet(); const repFams = [...new Set([...R.w, ...R.b])];
+  let top = '';
+  if (!q && opFilter === 'all' && repFams.length) {
+    top = `<h2 class="sec">Mi repertorio</h2>` + repFams.map((name) => { const p = prog[name]; const tot = famLeaves(name); const pct = p ? Math.min(100, p.learned / tot * 100) : 0;
+      return `<button class="orow rep" data-f="${esc(name)}"><span class="sw ${R.w.includes(name) ? 'w' : 'b'}"></span><span class="grow"><span class="top"><span class="nm">${ic('star')}${esc(famLabel(name))}</span><span class="small">${p ? p.learned : 0}/${tot}</span></span><span class="pgb"><i style="width:${pct}%"></i></span></span></button>`; }).join('') + `<h2 class="sec">Todas</h2>`;
+    list = list.filter(([n]) => !repFams.includes(n));
+  }
+  $('#opList').innerHTML = top + list.map(([name, idxs]) => {
     const p = prog[name]; const tot = famLeaves(name);
     const pct = p ? Math.min(100, p.learned / tot * 100) : 0;
     return `<button class="orow" data-f="${esc(name)}"><span class="sw ${defaultColor(name)}"></span><span class="grow"><span class="top"><span class="nm">${esc(famLabel(name))}</span><span class="small">${p ? `${p.learned}/${tot}` : `${tot} líneas`}</span></span>
       ${famLabel(name) !== name ? `<span class="small">${esc(name)}</span>` : ''}${p ? `<span class="pgb"><i style="width:${pct}%"></i></span>` : ''}</span></button>`;
-  }).join('') || '<p class="small">No encontré aperturas con ese nombre. Probá en inglés (ej. "sicilian", "french").</p>';
+  }).join('') || (top ? '' : '<p class="small">No encontré aperturas con ese nombre. Probá en inglés (ej. "sicilian", "french").</p>');
 }
 $('#opSearch').addEventListener('input', renderOpenings);
 $('#opChips').addEventListener('click', (e) => {
@@ -1655,13 +1775,14 @@ function trainerProgress(t) {
   for (const l of t.leaves) { const r = srs[t.keyBase + l.path.join(' ')]; if (r && r.box >= 2) learned++; }
   return { learned, total: t.leaves.length };
 }
-function pickLeaf(t, under) {
+function pickLeaf(t, under, preferNew = false) {
   const srs = load(LS.srs, {}); const now = Date.now();
   const pool = under ? t.leaves.filter((l) => l.path.length >= under.path.length && under.path.every((u, i) => l.path[i] === u)) : t.leaves;
   const info = pool.map((l) => ({ l, r: srs[t.keyBase + l.path.join(' ')] }));
   const due = info.filter((x) => x.r && x.r.due <= now).sort((a, b) => a.r.due - b.r.due);
-  if (due.length) return due[0].l;
   const fresh = info.filter((x) => !x.r);
+  if (preferNew && fresh.length) return fresh[0].l;
+  if (due.length) return due[0].l;
   if (fresh.length) return fresh[Math.floor(Math.random() * Math.min(3, fresh.length))].l;
   info.sort((a, b) => a.r.due - b.r.due);
   return info[0].l;
@@ -1672,15 +1793,15 @@ function idxsForTitle(title) {
   const all = FAM.get(fam) || [];
   return v ? all.filter((i) => book.names[book.lines[i][0]].slice(4).split(':')[1]?.split(',')[0].trim() === v) : all;
 }
-function startTrainer(title, lineIdxs, color, learn) {
+function startTrainer(title, lineIdxs, color, learn, target = null) {
   if (!lineIdxs.length) return;
   if (!state.trainer) state.saved = { ...snapshot() };
   saveGame();
   const { root, leaves } = buildTree(lineIdxs);
-  state.trainer = { title, color, learn, root, leaves, keyBase: trainerKeyBase(title, color), node: root, target: null, errors: 0, done: false, msg: null, hint: null, busy: false };
+  state.trainer = { title, color, learn, baseLearn: learn, root, leaves, keyBase: trainerKeyBase(title.split(':')[0].trim(), color), node: root, target: null, errors: 0, done: false, msg: null, hint: null, busy: false, first: true };
   state.mode = 'trainer'; state.main = null; state.retry = null; state.preview = null; state.bot = null; state.reviewing = false; state.headers = null; state.me = null; state.resigned = null;
   state.flipped = color === 'b';
-  trainerNextLine();
+  trainerNextLine(target ? state.trainer.leaves.find((l) => l.path.join(' ') === target) : null);
   if (curView !== 'board') show('board');
 }
 function startDue() {
@@ -1691,7 +1812,8 @@ function startDue() {
 }
 function trainerNextLine(target) {
   const t = state.trainer;
-  t.target = target || pickLeaf(t); t.node = t.root; t.errors = 0; t.done = false; t.msg = null; t.hint = null;
+  if (!target) t.learn = t.baseLearn;
+  t.target = target || pickLeaf(t, null, t.learn); t.node = t.root; t.errors = 0; t.done = false; t.msg = null; t.hint = null;
   rebuild(START_FEN, []); state.selected = null;
   trainerContinue();
 }
@@ -1749,8 +1871,10 @@ function trainerComplete() {
   if (t.learn && t.errors === 0) r.box = Math.min(r.box, 1);
   r.due = Date.now() + SRS_INT[r.box];
   srs[key] = r; store(LS.srs, srs);
-  if (t.errors === 0) okSound();
+  t.streak = bumpStreak();
+  if (t.errors === 0) { okSound(); if (!t.learn) celebrate(); }
   render();
+  if (t.learn && t.errors === 0) setTimeout(() => { if (state.trainer === t && t.done && t.learn) { t.learn = false; trainerNextLine(t.target); } }, 1600);
 }
 function renderTrainerFeedback(fb) {
   const t = state.trainer;
@@ -1759,9 +1883,19 @@ function renderTrainerFeedback(fb) {
   if (t.done) {
     left = t.errors === 0 ? `<div class="fb-ic c-best">✓</div>` : `<div class="fb-ic c-inaccuracy">!</div>`;
     const days = Math.round(SRS_INT[(load(LS.srs, {})[t.keyBase + t.target.path.join(' ')] || {}).box || 0] / 864e5);
-    h = t.errors === 0 ? '¡Línea completa, sin errores!' : `Línea completa con ${t.errors} error${t.errors > 1 ? 'es' : ''}`;
-    p = esc(opShort(lineName)) + (t.learn ? '. Cuando la tengas, pasá a Practicar para marcarla como aprendida.' : days >= 1 ? `. Vuelve a aparecer en ${days} ${days === 1 ? 'día' : 'días'}.` : '. La repasamos de nuevo en un rato.');
-    acts = `<button data-a="trNext" class="act prim">Siguiente línea</button>${t.learn ? '<button data-a="trPractice" class="act">Practicar esta</button>' : ''}`;
+    const info = OPINFO[t.title.split(':')[0].trim()];
+    const plan = info && info[t.color] && info[t.color][0];
+    if (t.learn) {
+      h = t.errors === 0 ? '¡Bien! Ahora jugala vos, sin ayuda' : 'Línea vista. Ahora probala sin ayuda';
+      p = '';
+      acts = `<button data-a="trPractice" class="act prim">Jugarla sin ayuda</button><button data-a="trNext" class="act">Otra línea</button>`;
+    } else {
+      h = t.errors === 0 ? '¡Línea aprendida, sin errores!' : `Línea completa con ${t.errors} error${t.errors > 1 ? 'es' : ''}`;
+      p = days >= 1 ? `Vuelve a aparecer en ${days} ${days === 1 ? 'día' : 'días'}.` : 'La repasamos de nuevo en un rato.';
+      if (t.streak && t.streak.n > 1) p += ` <b class="streak">${ic('flame')}Racha de ${t.streak.n} días</b>`;
+      acts = `<button data-a="trNext" class="act prim">Siguiente línea</button>`;
+    }
+    if (plan) p += `<div class="fb-more"><b>Plan desde acá:</b> ${esc(plan)}</div>`;
   } else if (t.msg && !t.msg.ok) {
     left = `<div class="fb-ic c-mistake">×</div>`;
     h = `${fmt(t.msg.san)} no es la teoría acá`; p = `Jugá ${fmt(t.msg.exp)} (flecha).`;
@@ -1770,7 +1904,11 @@ function renderTrainerFeedback(fb) {
   } else {
     const exp = trainerExpected(t);
     const idea = (() => { try { const r = explain({ fenBefore: state.fens[state.view], fenAfter: (() => { const c = new Chess(state.fens[state.view]); c.move({ from: exp.slice(0, 2), to: exp.slice(2, 4), promotion: exp[4] }); return c.fen(); })(), mv: (() => { const c = new Chess(state.fens[state.view]); return moveRec(c.move({ from: exp.slice(0, 2), to: exp.slice(2, 4), promotion: exp[4] })); })(), res: { cls: 'book' }, opening: '', ply: state.view }, fmt); return r ? r.more : ''; } catch { return ''; } })();
-    if (t.learn) { h = `Jugá ${fmt(uciToSan(state.fens[state.view], exp))}`; p = idea || 'Seguí la flecha.'; }
+    if (t.learn) {
+      h = `Jugá ${fmt(uciToSan(state.fens[state.view], exp))}`; p = idea || 'Seguí la flecha.';
+      const info = OPINFO[t.title.split(':')[0].trim()];
+      if (info && state.view <= 1) p = `<div class="fb-more"><b>La idea:</b> ${esc(info.idea)}</div>` + p;
+    }
     else { h = t.msg && t.msg.ok ? `✓ ${fmt(t.msg.san)}. ¿Y ahora?` : '¿Cuál es la jugada de la teoría?'; p = esc(opShort(openingName(state.view))) || 'Mové en el tablero. Si dudás, pedí una pista.'; }
   }
   fb.innerHTML = `${left}<div class="fb-tx"><div class="fb-h"><span class="ttl">${h}</span></div><div class="fb-p">${p}</div>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
@@ -1786,43 +1924,113 @@ function exitTrainer(restore = true) {
   }
 }
 
-/* Diálogo para elegir línea, color y modo */
-let trFamily = null, trMode = 'practice';
+/* ================= página de una apertura: idea, planes, variantes, repertorio ================= */
+const repGet = () => Object.assign({ w: [], b: [] }, load(LS.rep, {}));
+function repToggle(fam, c) {
+  const R = repGet(); const i = R[c].indexOf(fam);
+  if (i >= 0) R[c].splice(i, 1); else R[c].push(fam);
+  store(LS.rep, R); return i < 0;
+}
+const today = (d = new Date()) => d.toLocaleDateString('sv');
+function bumpStreak() {
+  const s = load(LS.streak, { day: null, n: 0 }), d = today();
+  if (s.day === d) return s;
+  s.n = s.day === today(new Date(Date.now() - 864e5)) ? s.n + 1 : 1; s.day = d;
+  store(LS.streak, s); return s;
+}
+function streakNow() { const s = load(LS.streak, { day: null, n: 0 }); return s.day === today() || s.day === today(new Date(Date.now() - 864e5)) ? s.n : 0; }
+function celebrate() {
+  if (reduceMotion.matches) return;
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#F5B83D', '#5DAE3E', '#7FB6FF', '#E5534B', '#ECEEF2', '#26C2A3'];
+  for (let i = 0; i < 46; i++) {
+    const p = document.createElement('i');
+    p.style.left = 50 + (Math.random() - .5) * 30 + '%'; p.style.background = cols[i % cols.length];
+    p.style.setProperty('--dx', (Math.random() - .5) * 120 + 'vw'); p.style.setProperty('--dy', 40 + Math.random() * 60 + 'vh');
+    p.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg'); p.style.animationDelay = Math.random() * .15 + 's';
+    box.appendChild(p);
+  }
+  $('#boardArea').appendChild(box);
+  buzz([15, 40, 15]);
+  setTimeout(() => box.remove(), 1800);
+}
+
+let op = { fam: null, color: 'w', open: null };
 function openTrainerFor(name) {
   FAM = FAM || families();
-  trFamily = name;
-  const idxs = FAM.get(name);
-  const vars = new Map();
-  for (const i of idxs) { const n = book.names[book.lines[i][0]].slice(4); const v = n.includes(':') ? n.split(':')[1].split(',')[0].trim() : ''; if (v) vars.set(v, (vars.get(v) || 0) + 1); }
-  $('#trFamTitle').textContent = famLabel(name);
-  $('#trVariation').innerHTML = `<option value="">Todas las líneas</option>` + [...vars.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => `<option value="${esc(v)}">${esc(v)} (${n})</option>`).join('');
-  $('#trColor').value = defaultColor(name);
-  const seen = Object.keys(load(LS.srs, {})).some((k) => k.startsWith(name));
-  setTrMode(seen ? 'practice' : 'learn');
-  trUpdateProgress();
-  $('#dlgTrainer').showModal();
+  const R = repGet();
+  op = { fam: name, color: R.b.includes(name) && !R.w.includes(name) ? 'b' : R.w.includes(name) ? 'w' : defaultColor(name), open: null };
+  show('opening');
 }
-function setTrMode(m) {
-  trMode = m;
-  document.querySelectorAll('#trMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
-  $('#trModeTxt').textContent = m === 'learn' ? 'Te muestro cada jugada con una flecha y te cuento la idea.' : 'La buscás vos. Las que te salen bien se espacian; las que fallás vuelven pronto.';
+const varName = (leaf) => { const n = (leaf.name || '').slice(4); return n.includes(':') ? n.split(':')[1].split(',')[0].trim() : 'Línea principal'; };
+const leafSan = (path, max = 99) => { const c = new Chess(); const out = []; for (const u of path.slice(0, max)) { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); out.push((m.color === 'w' ? `${Math.ceil(out.length / 2) + 1}.` : '') + figHtml(m.san)); } return out.join(' '); };
+function renderOpening() {
+  if (!book) { $('#oBody').innerHTML = '<p class="small">Cargando el libro de aperturas…</p>'; return; }
+  const fam = op.fam, c = op.color, info = OPINFO[fam];
+  const idxs = FAM.get(fam) || [];
+  const { leaves } = buildTree(idxs);
+  const srs = load(LS.srs, {}), now = Date.now(), kb = trainerKeyBase(fam, c);
+  const st = (l) => { const r = srs[kb + l.path.join(' ')]; return !r ? 'new' : r.due <= now ? 'due' : r.box >= 2 ? 'ok' : 'seen'; };
+  const counts = { new: 0, due: 0, ok: 0, seen: 0 }; leaves.forEach((l) => counts[st(l)]++);
+  const learned = counts.ok, total = leaves.length;
+  $('#oTitle').textContent = famLabel(fam);
+  $('#oSub').textContent = famLabel(fam) !== fam ? fam : `${total} líneas`;
+  // posición característica: la línea más corta de la familia
+  const shortest = idxs.map((i) => book.lines[i][1].split(' ')).sort((a, b) => a.length - b.length)[0] || [];
+  const cc = new Chess(); let lastMv = null; for (const u of shortest) lastMv = moveRec(cc.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }));
+  const inRep = repGet()[c].includes(fam);
+  const pct = total ? learned / total * 100 : 0;
+  const stk = streakNow();
+  let h = `<div class="card ohero">${miniBoard(cc.fen(), lastMv, c === 'b')}<div class="tx">
+      <span class="small">${leafSan(shortest)}</span>
+      <p>${esc(info ? info.idea : 'Una apertura de la base de teoría. Elegí una variante abajo para aprenderla jugada por jugada.')}</p>
+      <div class="seg oseg" id="oColor"><button data-c="w" class="${c === 'w' ? 'on' : ''}">Con blancas</button><button data-c="b" class="${c === 'b' ? 'on' : ''}">Con negras</button></div>
+      <button class="btn repbtn ${inRep ? 'on' : ''}" data-o="rep">${ic('star')}${inRep ? 'En tu repertorio' : 'Agregar a mi repertorio'}</button>
+    </div></div>`;
+  h += `<div class="card oprog"><div class="ring" style="--p:${pct}"><span>${learned}<small>/${total}</small></span></div><div class="grow">
+      <b>${learned ? `${learned} ${learned === 1 ? 'línea aprendida' : 'líneas aprendidas'}` : 'Todavía no empezaste'}</b>
+      <span class="small">${counts.due ? `${counts.due} para repasar hoy · ` : ''}${counts.new} sin ver${stk ? ` · <span class="streak">${ic('flame')}${stk} ${stk === 1 ? 'día' : 'días'}</span>` : ''}</span>
+      <div class="obtns">${counts.new ? `<button class="btn primary" data-o="learn">${learned || counts.seen ? 'Aprender una línea nueva' : 'Empezar la primera lección'}</button>` : ''}${counts.due || counts.ok || counts.seen ? `<button class="btn ${counts.new ? '' : 'primary'}" data-o="practice">${counts.due ? `Repasar (${counts.due})` : 'Practicar'}</button>` : ''}</div>
+    </div></div>`;
+  if (info) {
+    const plans = info[c] || [];
+    h += `<div class="card oplan"><b>Planes con ${c === 'w' ? 'blancas' : 'negras'}</b><ul>${plans.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${info.trap ? `<div class="trap"><b>Ojo:</b> ${esc(info.trap)}</div>` : ''}</div>`;
+  }
+  // variantes
+  const groups = new Map();
+  for (const l of leaves) { const v = varName(l); if (!groups.has(v)) groups.set(v, []); groups.get(v).push(l); }
+  const list = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  h += `<h2 class="sec">Variantes</h2><div class="vlist">`;
+  for (const [v, ls] of list) {
+    const ok = ls.filter((l) => st(l) === 'ok').length, due = ls.filter((l) => st(l) === 'due').length;
+    const open = op.open === v;
+    h += `<div class="vgrp ${open ? 'open' : ''}"><button class="vrow" data-v="${esc(v)}"><span class="grow"><span class="nm">${esc(v)}</span><span class="small">${ls.length} ${ls.length === 1 ? 'línea' : 'líneas'} · ${ok} aprendidas${due ? ` · <span class="t-inaccuracy">${due} para repasar</span>` : ''}</span><span class="pgb"><i style="width:${ok / ls.length * 100}%"></i></span></span>${ic('next')}</button>`;
+    if (open) {
+      h += `<div class="vbody"><div class="obtns"><button class="btn primary" data-o="vlearn">Aprender esta variante</button><button class="btn" data-o="vpractice">Practicarla</button></div>`;
+      h += ls.slice(0, 60).map((l) => { const s2 = st(l); return `<button class="lrow" data-line="${l.path.join(' ')}"><span class="dot ${s2}"></span><span class="grow"><span class="small">${esc((l.name || '').slice(4).split(':').slice(1).join(':').trim() || famLabel(fam))}</span><span class="mvs">${leafSan(l.path)}</span></span></button>`; }).join('');
+      h += '</div>';
+    }
+    h += '</div>';
+  }
+  h += '</div>';
+  $('#oBody').innerHTML = h;
 }
-$('#trMode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) setTrMode(b.dataset.m); });
-function trSelection() {
-  const v = $('#trVariation').value;
-  return { title: trFamily + (v ? ': ' + v : ''), idxs: idxsForTitle(trFamily + (v ? ': ' + v : '')) };
-}
-function trUpdateProgress() {
-  const { title, idxs } = trSelection();
-  const p = trainerProgress({ leaves: buildTree(idxs).leaves, keyBase: trainerKeyBase(title, $('#trColor').value) });
-  $('#trProgress').textContent = `${p.total} líneas · ${p.learned} aprendidas.`;
-}
-$('#trVariation').onchange = trUpdateProgress; $('#trColor').onchange = trUpdateProgress;
-$('#trGo').onclick = () => {
-  const { title, idxs } = trSelection();
-  $('#dlgTrainer').close();
-  startTrainer(title, idxs, $('#trColor').value, trMode === 'learn');
-};
+$('#oBack').onclick = () => history.back();
+$('#oBody').addEventListener('click', (e) => {
+  const col = e.target.closest('#oColor [data-c]'); if (col) { op.color = col.dataset.c; renderOpening(); return; }
+  const v = e.target.closest('.vrow'); if (v) { op.open = op.open === v.dataset.v ? null : v.dataset.v; renderOpening(); return; }
+  const line = e.target.closest('[data-line]');
+  const idxs = FAM.get(op.fam) || [];
+  if (line) { startTrainer(op.fam, idxs, op.color, true, line.dataset.line); return; }
+  const b = e.target.closest('[data-o]'); if (!b) return;
+  const a = b.dataset.o;
+  if (a === 'rep') { const on = repToggle(op.fam, op.color); toast(on ? 'Agregada a tu repertorio: el repaso diario se enfoca en ella' : 'Sacada de tu repertorio'); renderOpening(); }
+  else if (a === 'learn' || a === 'practice') startTrainer(op.fam, idxs, op.color, a === 'learn');
+  else if (a === 'vlearn' || a === 'vpractice') {
+    const sub = idxs.filter((i) => { const n = book.names[book.lines[i][0]].slice(4); return (n.includes(':') ? n.split(':')[1].split(',')[0].trim() : 'Línea principal') === op.open; });
+    startTrainer(op.fam, sub.length ? sub : idxs, op.color, a === 'vlearn');
+  }
+});
 
 /* ================= acciones del panel ================= */
 $('#feedback').addEventListener('click', (e) => {
@@ -1873,6 +2081,31 @@ $('#controls').addEventListener('click', (e) => {
   else if (c === 'hint') botHint();
   else if (c === 'resign') { if (confirm('¿Abandonar la partida?')) { state.resigned = state.me || 'w'; saveGame(); render(); } }
 });
+
+/* ================= qué significa: explicaciones al tocar ================= */
+function openInfo(key, v) {
+  let title, body, ico = '';
+  if (CLS[key]) {
+    title = CLS[key].name; ico = `<span class="mi c-${key} big">${icon(key)}</span>`;
+    body = `<p>${GLOSS[key]}</p>`;
+    const r = v ? results[v] : null;
+    if (r && r.cls === key && key !== 'book' && r.winBest != null) {
+      const mv = state.moves[v - 1];
+      const who = ownMove(mv) && state.me ? 'tu' : 'la';
+      body += `<div class="wpbox"><div><span class="small">Con la mejor jugada</span><b>${r.winBest.toFixed(0)}%</b></div><div><span class="small">Con ${figHtml(mv.san)}</span><b>${r.winPlayed.toFixed(0)}%</b></div></div>
+        <p class="small">Probabilidad de ganar para ${mv.color === 'w' ? 'las blancas' : 'las negras'}. ${r.loss >= .5 ? `Esta jugada bajó ${who} chance ${r.loss.toFixed(0)} puntos respecto de la mejor.` : 'No perdió nada respecto de la mejor.'} <button class="infolink" data-info="winpct">¿Cómo se calcula?</button></p>`;
+    }
+    body += `<div class="glist">${CLS_ORDER.filter((k) => k !== key).map((k) => `<button data-info="${k}">${mi(k)}<span>${CLS[k].name}</span></button>`).join('')}</div>`;
+  } else if (GLOSS_X[key]) { [title, body] = GLOSS_X[key]; body = `<p>${body}</p>`; }
+  else return;
+  $('#infoBody').innerHTML = `<div class="ihd">${ico}<h2>${title}</h2></div>${body}`;
+  const d = $('#dlgInfo'); if (!d.open) d.showModal();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-info]'); if (!b) return;
+  e.stopPropagation();
+  openInfo(b.dataset.info, b.dataset.v ? +b.dataset.v : null);
+}, true);
 
 /* ================= botones ================= */
 function goto(v) {
@@ -1952,6 +2185,7 @@ $('#dlgMore').addEventListener('click', (e) => {
   if (a === 'new') { newGame({ mode: 'free' }); render(); }
   else if (a === 'bot') openBot();
   else if (a === 'edit') startEditor(state.fens[state.view]);
+  else if (a === 'image') pickImage();
   else if (a === 'review') openReview();
   else if (a === 'flip') { state.flipped = !state.flipped; saveGame(); render(); }
   else if (a === 'pgn') openPgn();
@@ -2104,11 +2338,19 @@ show('home', true);
 {
   const p = new URLSearchParams(location.search);
   const shared = [p.get('title'), p.get('text'), p.get('url')].filter(Boolean).join('\n');
-  if (shared) {
+  if (p.has('shared') && 'caches' in window) {
+    // lo compartido llegó por POST: el service worker lo dejó guardado
     history.replaceState({ v: 'home' }, '', location.pathname);
-    if (/\d+\.\s*\S/.test(shared) && importPgn(shared.includes('[') ? shared.slice(shared.indexOf('[')) : shared)) toast('Partida importada');
-    else if (ccLink(shared)) { show('games'); $('#ccUser').value = ccLink(shared)[0]; ccSearch(ccLink(shared)[0]); }
-    else toast('No encontré una partida en lo que compartiste');
+    (async () => {
+      const c = await caches.open('ajedrez-share');
+      const img = await c.match('share-image'), txt = await c.match('share-text');
+      await c.delete('share-image'); await c.delete('share-text');
+      if (img) importImage(await img.blob());
+      else if (txt) { const t = await txt.text(); if (!importText(t)) toast('No encontré una partida en lo que compartiste'); }
+    })();
+  } else if (shared) {
+    history.replaceState({ v: 'home' }, '', location.pathname);
+    if (!importText(shared)) toast('No encontré una partida en lo que compartiste');
   }
 }
 setTimeout(() => { if (!isStandalone() && !load(LS.installHint, null) && /Android|iPhone|iPad/.test(navigator.userAgent)) showInstallHint(); }, 4000);

@@ -7,6 +7,8 @@ Tablero para jugar con los dos colores. Cada jugada se clasifica al estilo de ch
 ## Qué tiene
 - **Revisión de partida**: resumen del entrenador, precisión de cada jugador, nivel estimado, gráfico de evaluación, momentos clave, conteo de jugadas por clasificación y nota por fase (apertura, medio juego, final).
 - **Importar de chess.com**: escribí tu usuario (lista tus últimas partidas), pegá el link de una partida o el PGN, o usá "Compartir" desde la app de chess.com (con la app instalada en Android). Solo esto necesita internet.
+- **Posición desde una captura**: sacale captura al tablero en chess.com y elegila, pegala (Ctrl+V) o compartila a la app. Reconoce la posición sin internet, te deja corregirla y aprende cómo se ven tus piezas para acertar más la próxima.
+- **Qué significa cada cosa**: tocá el símbolo de una jugada para ver qué significa y cuánto bajó tu probabilidad de ganar; también la precisión, el nivel estimado y las fases. La mejor línea del motor explica cada jugada.
 - **Versión para PC**: tablero y panel lado a lado, con atajos de teclado (← → Inicio Fin, `f` para girar).
 - **Análisis de cada jugada** con explicación en castellano (sin internet): piezas colgadas, mates, ataques dobles, material ganado o perdido, desarrollo, enroque…
 - **Reintentar**: después de un error volvés a esa posición y buscás vos la mejor jugada.
@@ -15,7 +17,7 @@ Tablero para jugar con los dos colores. Cada jugada se clasifica al estilo de ch
 - **Variantes**: jugar otra cosa desde una jugada anterior sin perder la partida.
 - **Editor de posición** para armar cualquier posición.
 - **Partidas guardadas** (historial) y PGN.
-- **Entrenador de aperturas**: modo Aprender (te muestra la jugada) y Practicar (la buscás vos), con repetición espaciada; el rival juega solo teoría.
+- **Entrenador de aperturas**: cada apertura tiene su página con la idea, los planes para cada color, una trampa a evitar y todas las variantes para elegir. Lecciones (te muestra la línea y después la jugás sin ayuda), repetición espaciada, repertorio propio para enfocar el repaso diario y racha de días.
 - **Instalable** y 100% offline.
 
 ## Cómo clasifica
