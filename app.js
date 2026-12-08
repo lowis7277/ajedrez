@@ -393,7 +393,7 @@ function explainMove(v) {
   let e = null;
   try {
     e = explain({ fenBefore: state.fens[v - 1], fenAfter: state.fens[v], mv, res, A: getAn(state.fens[v - 1]), B: getAn(state.fens[v]),
-      opening: openingName(v), ply: v, prevMove: state.moves[v - 2] }, fmt);
+      opening: (() => { const n = openingName(v); return n ? n.slice(0, 4) + opShort(n) : n; })(), ply: v, prevMove: state.moves[v - 2] }, fmt);
   } catch (err) { console.error(err); }
   explCache.set(key, e);
   return e;
@@ -405,8 +405,15 @@ let curView = 'home';
 function show(v, fromPop = false) {
   if (!VIEWS[v]) v = 'home';
   if (curView === 'board' && v !== 'board') { state.retry = null; state.preview = null; if (state.edit) { state.edit = null; $('#editPanel').hidden = true; } }
+  const changed = curView !== v;
   curView = v;
   for (const [k, sel] of Object.entries(VIEWS)) $(sel).classList.toggle('on', k === v);
+  if (changed && !reduceMotion.matches) {
+    const el = $(VIEWS[v]);
+    el.classList.remove('in-fwd', 'in-back'); el.offsetWidth;
+    el.classList.add(fromPop ? 'in-back' : 'in-fwd');
+    el.addEventListener('animationend', () => el.classList.remove('in-fwd', 'in-back'), { once: true });
+  }
   document.body.classList.toggle('v-board', v === 'board');
   const navKey = v === 'review' ? 'games' : v;
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.go === navKey));
@@ -476,13 +483,18 @@ function boardView() {
 }
 let BV = null;
 
+let fbKey = '';
 function render(anim) {
   results = classifyAll();
   BV = boardView();
   const hideEval = !settings.evalBar || state.mode === 'trainer' || !!state.edit || botLive();
   document.body.classList.toggle('noEval', hideEval);
   document.body.classList.toggle('editing', !!state.edit);
+  document.body.classList.remove('replaying');
   renderBoard(anim); renderEval(); renderBanner(); renderFeedback(); renderMoves(); renderTitle(); renderPlayers(); renderControls();
+  const fk = [state.view, state.moves.length, !!state.preview, state.retry && state.retry.status, !!state.edit, state.trainer && state.trainer.msg && state.trainer.msg.san].join('|');
+  if (fk !== fbKey && !reduceMotion.matches) { const fb = $('#feedback'); fb.classList.remove('enter'); fb.offsetWidth; fb.classList.add('enter'); }
+  fbKey = fk;
   pump();
   maybeBotMove();
 }
@@ -492,8 +504,20 @@ function placement(fen) {
   rows.forEach((row, i) => { let f = 0; for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { map[FILES[f] + (8 - i)] = { color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() }; f++; } } });
   return map;
 }
-function renderBoard(anim) {
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let prevPlace = null, lastBadgeKey = '', lastCheckKey = '';
+let animUntil = 0, deferT = 0, lastBoardFen = '', lastSel = null;
+function renderBoard(anim, ms = 190) {
   const { fen, last, badge, arrows } = BV;
+  /* Si llega un redibujado (p. ej. terminó un análisis) mientras una pieza se está moviendo, lo posterga para no cortar la animación */
+  const now = performance.now();
+  if (!anim && now < animUntil && fen === lastBoardFen && state.selected === lastSel) {
+    clearTimeout(deferT); deferT = setTimeout(() => { if (curView === 'board' && BV) renderBoard(); }, animUntil - now + 10);
+    return;
+  }
+  clearTimeout(deferT);
+  if (anim) animUntil = now + ms * 1.7;
+  lastBoardFen = fen; lastSel = state.selected;
   let c = null; if (!state.edit) { try { c = new Chess(fen); } catch {} }
   const pieces = placement(fen);
   const dests = new Map();
@@ -515,33 +539,62 @@ function renderBoard(anim) {
       if (x === 0) inner += `<span class="coord r">${sq[1]}</span>`;
       if (y === 7) inner += `<span class="coord f">${sq[0]}</span>`;
     }
-    if (last && badge && sq === last.to) inner += `<div class="badge c-${badge}">${icon(badge)}</div>`;
+    if (last && badge && sq === last.to) {
+      const key = fen + badge, pop = key !== lastBadgeKey; lastBadgeKey = key;
+      inner += `<div class="badge c-${badge}${pop ? ' pop' : ''}"${pop && anim && anim !== 'drop' ? ` style="animation-delay:${ms * .6 | 0}ms"` : ''}>${icon(badge)}</div>`;
+    }
+    if (sq === checkSq) { const key = fen; if (key !== lastCheckKey) { lastCheckKey = key; cl.push('pulse'); } }
     html += `<div class="${cl.join(' ')}" data-sq="${sq}">${inner}</div>`;
   }
   $('#squares').innerHTML = html;
   $('#arrowLayer').innerHTML = arrows.map(([a, b, col]) => arrowSvg(a, b, col, .85)).join('');
-  if (anim) animate(anim);
+  if (!badge) lastBadgeKey = '';
+  if (!checkSq) lastCheckKey = '';
+  if (anim && prevPlace && !reduceMotion.matches) animateDiff(prevPlace, pieces, ms, anim === 'drop');
+  prevPlace = pieces;
 }
 
-function animate(list) {
-  for (const [from, to] of list) {
-    const img = $('#squares').querySelector(`img[data-sq="${to}"]`); if (!img) continue;
-    const a = sqXY(from), b = sqXY(to);
-    img.style.transform = `translate(${(a.x - b.x) * 100}%, ${(a.y - b.y) * 100}%)`;
-    img.getBoundingClientRect();
+/* Anima el paso entre dos posiciones cualesquiera: las piezas que cambian de casilla se deslizan,
+   las capturadas se desvanecen y las que aparecen (coronación, volver atrás una captura) entran suaves. */
+const same = (p, q) => p && q && p.color === q.color && p.type === q.type;
+function animateDiff(a, b, ms, drop) {
+  const gone = Object.keys(a).filter((s) => !same(a[s], b[s]));
+  const came = Object.keys(b).filter((s) => !same(a[s], b[s]));
+  if (!gone.length && !came.length) return;
+  if (gone.length + came.length > 28) return;
+  const dist = (s, t) => Math.hypot(s.charCodeAt(0) - t.charCodeAt(0), s[1] - t[1]);
+  const used = new Set(), pairs = [], born = [];
+  const match = (test) => {
+    for (const t of came) {
+      if (pairs.some((p) => p[1] === t)) continue;
+      let best = null, bd = 99;
+      for (const s of gone) if (!used.has(s) && test(a[s], b[t]) && dist(s, t) < bd) { bd = dist(s, t); best = s; }
+      if (best) { used.add(best); pairs.push([best, t]); }
+    }
+  };
+  match(same);
+  match((p, q) => p.color === q.color && (p.type === 'p' || q.type === 'p')); // coronación (o deshacerla)
+  for (const t of came) if (!pairs.some((p) => p[1] === t)) born.push(t);
+  const sqs = $('#squares'), ease = 'cubic-bezier(.25,.8,.35,1)';
+  if (!drop) for (const [from, to] of pairs) {
+    const img = sqs.querySelector(`img[data-sq="${to}"]`); if (!img) continue;
+    const p = sqXY(from), q = sqXY(to);
     img.classList.add('anim');
-    img.style.transform = '';
-    img.addEventListener('transitionend', () => img.classList.remove('anim'), { once: true });
+    img.animate([{ transform: `translate(${(p.x - q.x) * 100}%, ${(p.y - q.y) * 100}%)` }, { transform: 'none' }], { duration: ms, easing: ease })
+      .onfinish = () => img.classList.remove('anim');
   }
-}
-function animOf(m, reverse) {
-  if (!m) return null;
-  const list = [[m.from, m.to]];
-  if (m.san.startsWith('O-O')) {
-    const r = m.from[1], long = m.san.startsWith('O-O-O');
-    list.push(long ? ['a' + r, 'd' + r] : ['h' + r, 'f' + r]);
+  for (const s of gone) {
+    if (used.has(s)) continue;
+    const cell = sqs.querySelector(`.sq[data-sq="${s}"]`); if (!cell) continue;
+    const g = document.createElement('img');
+    g.src = `pieces/${a[s].color}${a[s].type.toUpperCase()}.svg`; g.className = 'fading'; g.alt = '';
+    cell.insertBefore(g, cell.querySelector('img'));
+    g.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.85)' }], { duration: ms * 1.1, delay: drop ? 0 : ms * .45, easing: 'ease-out', fill: 'both' }).onfinish = () => g.remove();
   }
-  return reverse ? list.map(([a, b]) => [b, a]) : list;
+  for (const t of born) {
+    const img = sqs.querySelector(`img[data-sq="${t}"]`); if (!img) continue;
+    img.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: ms * 1.2, delay: ms * .3, easing: ease, fill: 'backwards' });
+  }
 }
 
 /* Nombres de los jugadores */
@@ -782,30 +835,67 @@ function renderControls() {
 
 /* ================= sonido ================= */
 let actx = null;
-function tone(freq, dur, type = 'triangle', vol = .18, delay = 0) {
+function audio() {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(freq, dur, type = 'triangle', vol = .18, delay = 0, to = .6) {
   if (!settings.sound) return;
   try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const t = actx.currentTime + delay;
-    const o = actx.createOscillator(), g = actx.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * .6, t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+    const a = audio(), t = a.currentTime + delay;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * to, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
   } catch {}
 }
-function moveSound(m, c) {
-  if (c.isCheckmate()) { tone(660, .15); tone(880, .3, 'sine', .2, .12); }
-  else if (c.inCheck()) tone(900, .14, 'square', .08);
-  else if (m.captured) tone(260, .12, 'square', .1);
-  else tone(520, .07);
+/* Golpe de pieza de madera: ruido corto filtrado + un "toc" grave */
+let noiseBuf = null;
+function knock(freq = 1500, vol = .55, delay = 0, dur = .07, body = true) {
+  if (!settings.sound) return;
+  try {
+    const a = audio(), t = a.currentTime + delay;
+    if (!noiseBuf) {
+      noiseBuf = a.createBuffer(1, a.sampleRate * .15 | 0, a.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
+    }
+    const n = a.createBufferSource(); n.buffer = noiseBuf; n.playbackRate.value = .9 + Math.random() * .2;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * (.95 + Math.random() * .1); f.Q.value = 1.4;
+    const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    n.connect(f).connect(g).connect(a.destination); n.start(t); n.stop(t + dur + .02);
+    if (body) {
+      const o = a.createOscillator(), og = a.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(80, t + dur * 1.4);
+      og.gain.setValueAtTime(vol * .7, t); og.gain.exponentialRampToValueAtTime(.0001, t + dur * 1.4);
+      o.connect(og).connect(a.destination); o.start(t); o.stop(t + dur * 1.5);
+    }
+  } catch {}
 }
-const okSound = () => { tone(660, .09, 'sine', .15); tone(990, .16, 'sine', .15, .08); };
-const errSound = () => { tone(220, .2, 'square', .08); };
+function moveSound(m, c, quiet) {
+  if (quiet) { knock(m.captured ? 2300 : 1600, m.captured ? .32 : .22, 0, .045, false); return; }
+  if (c.isCheckmate()) { knock(2200, .6); knock(1100, .5, .05); [523, 659, 784, 1047].forEach((f, i) => tone(f, .5, 'sine', .07, .12 + i * .07, 1)); return; }
+  if (m.captured) { knock(2600, .7, 0, .05); knock(1200, .5, .035, .07); }
+  else if (m.san.startsWith('O-O')) { knock(1500, .5); knock(1350, .45, .11); }
+  else knock();
+  if (m.promotion) tone(660, .22, 'sine', .09, .05, 1.5);
+  if (c.inCheck()) { tone(1320, .16, 'sine', .08, .03, 1); tone(1760, .2, 'sine', .05, .09, 1); }
+  else if (c.isGameOver()) [392, 523].forEach((f, i) => tone(f, .45, 'sine', .07, .1 + i * .1, 1));
+}
+function moveHaptic(m, c) {
+  if (c.isCheckmate()) buzz([25, 60, 25, 60, 45]);
+  else if (c.inCheck()) buzz([14, 45, 14]);
+  else if (m.captured) buzz(22);
+  else buzz(8);
+}
+const okSound = () => { tone(784, .12, 'sine', .12, 0, 1); tone(1175, .22, 'sine', .12, .09, 1); };
+const errSound = () => { tone(196, .22, 'triangle', .14, 0, .8); };
 const buzz = (p) => { if (settings.vibrate && navigator.vibrate) navigator.vibrate(p); };
 
 /* ================= jugadas ================= */
 function makeMove(from, to, promotion, doAnim = true, byBot = false) {
-  if (state.retry) return retryMove(from, to, promotion);
+  if (state.retry) return retryMove(from, to, promotion, doAnim);
   if (state.trainer && !byBot) return trainerUserMove(from, to, promotion, doAnim);
   if (state.view < state.moves.length) {
     if (state.mode !== 'trainer') {
@@ -821,8 +911,9 @@ function makeMove(from, to, promotion, doAnim = true, byBot = false) {
     const view = state.view; rebuild(state.startFen, state.main.moves); state.view = view; state.main = null;
   }
   state.selected = null; state.hint = null; state.expand = false;
-  moveSound(m, new Chess(state.fens[state.view]));
-  saveGame(); render(doAnim ? animOf(m) : null);
+  const cAfter = new Chess(state.fens[state.view]);
+  moveSound(m, cAfter); if (!byBot) moveHaptic(m, cAfter);
+  saveGame(); render(doAnim ? true : 'drop');
   watchForBlunder(state.view);
   return true;
 }
@@ -879,6 +970,7 @@ function squareAt(cx, cy) {
 function legalFrom(sq) { return new Chess(currentFen()).moves({ square: sq, verbose: true }).map((m) => m.to); }
 boardEl.addEventListener('pointerdown', (e) => {
   if (!$('#promo').hidden) return;
+  if (document.body.classList.contains('replaying')) { playTok++; document.body.classList.remove('replaying'); render(); return; }
   const sq = squareAt(e.clientX, e.clientY); if (!sq) return;
   if (state.edit) { editTap(sq); return; }
   if (BV.interactive !== true) return;
@@ -899,6 +991,7 @@ boardEl.addEventListener('pointermove', (e) => {
     drag.moved = true;
     const g = document.createElement('img'); g.id = 'ghost'; g.src = drag.img; if (drag.touch) g.classList.add('touch'); document.body.appendChild(g); drag.ghost = g;
     const orig = boardEl.querySelector(`img[data-sq="${drag.from}"]`); if (orig) orig.classList.add('ghosted');
+    if (drag.touch) buzz(5);
   }
   drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
   const over = squareAt(e.clientX, e.clientY);
@@ -911,12 +1004,22 @@ boardEl.addEventListener('pointermove', (e) => {
 function endDrag(e) {
   if (!drag) return;
   const d = drag; drag = null;
-  if (d.ghost) d.ghost.remove();
   const sq = e ? squareAt(e.clientX, e.clientY) : null;
   if (d.moved) {
-    if (sq && sq !== d.from && legalFrom(d.from).includes(sq)) { tryMove(d.from, sq, false); return; }
-    renderBoard();
+    boardEl.querySelector('.sq.hover')?.classList.remove('hover');
+    if (sq && sq !== d.from && legalFrom(d.from).includes(sq)) { d.ghost?.remove(); tryMove(d.from, sq, false); return; }
+    snapBack(d);
   } else if (d.wasSelected) { state.selected = null; renderBoard(); }
+}
+/* Pieza soltada en una casilla no válida: vuelve volando a su lugar */
+function snapBack(d) {
+  const g = d.ghost, cell = boardEl.querySelector(`.sq[data-sq="${d.from}"]`);
+  if (!g || !cell || reduceMotion.matches) { g?.remove(); renderBoard(); return; }
+  const r = cell.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const tf = getComputedStyle(g).transform;
+  g.animate([{ left: g.style.left, top: g.style.top, transform: tf }, { left: cx + 'px', top: cy + 'px', transform: 'translate(-50%, -50%)' }],
+    { duration: 170, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards' }).onfinish = () => { g.remove(); renderBoard(); };
 }
 boardEl.addEventListener('pointerup', endDrag);
 boardEl.addEventListener('pointercancel', () => endDrag(null));
@@ -964,12 +1067,12 @@ function startRetry(v) {
   state.retry = { idx: v, fen: state.fens[v - 1], best: res.best, played: state.moves[v - 1], status: 'waiting', tries: 0, reviewing: state.reviewing };
   state.selected = null; render();
 }
-async function retryMove(from, to, promotion) {
+async function retryMove(from, to, promotion, doAnim = true) {
   const r = state.retry;
   const c = new Chess(r.fen);
   let m; try { m = c.move({ from, to, promotion }); } catch { return false; }
   r.attempt = moveRec(m); r.afterFen = c.fen(); r.status = 'checking'; r.result = null; r.tries++;
-  state.selected = null; moveSound(m, c); render(animOf(m));
+  state.selected = null; moveSound(m, c); moveHaptic(m, c); render(doAnim ? true : 'drop');
   const A = await analyzeNow(r.fen);
   const B = await analyzeNow(r.afterFen);
   if (state.retry !== r) return true;
@@ -1017,8 +1120,7 @@ function startPreview(fen0, ucis, label) {
 function previewStep(d) {
   const p = state.preview; if (!p) return;
   const k = Math.max(0, Math.min(p.moves.length, p.k + d)); if (k === p.k) return;
-  const anim = d > 0 ? animOf(p.moves[k - 1]) : animOf(p.moves[k], true);
-  p.k = k; if (d > 0) moveSound(p.moves[k - 1], new Chess(p.fens[k])); render(anim);
+  p.k = k; if (d > 0) moveSound(p.moves[k - 1], new Chess(p.fens[k])); render(true);
 }
 function renderPreviewFeedback(fb) {
   const p = state.preview;
@@ -1276,8 +1378,11 @@ $('#reviewBody').addEventListener('click', (e) => {
 function enterReview(v) {
   if (state.main) variationBack();
   state.reviewing = true; state.retry = null; state.preview = null; state.expand = false;
-  state.view = Math.max(0, Math.min(state.moves.length, v));
+  v = Math.max(0, Math.min(state.moves.length, v));
+  const replay = v > 1 && !reduceMotion.matches;
+  state.view = replay ? 0 : v;
   show('board');
+  if (replay) setTimeout(() => playTo(v), 260);
 }
 function openReview() {
   if (state.trainer) exitTrainer(true);
@@ -1623,7 +1728,7 @@ function trainerUserMove(from, to, promotion, doAnim) {
     t.node = child; t.msg = { ok: true, san: m.san };
     state.game.move({ from, to, promotion });
     state.moves.push(moveRec(m)); state.fens.push(state.game.fen()); state.view = state.moves.length;
-    moveSound(m, c); render(doAnim ? animOf(m) : null);
+    moveSound(m, c); moveHaptic(m, c); render(doAnim ? true : 'drop');
     trainerContinue();
   } else {
     t.errors++;
@@ -1748,6 +1853,7 @@ $('#banner').addEventListener('click', (e) => {
 $('#controls').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-c]'); if (!b || b.disabled) return;
   const c = b.dataset.c;
+  if (c !== 'nextKey' && c !== 'prev' && c !== 'next') { playTok++; document.body.classList.remove('replaying'); }
   if (c === 'flip') { state.flipped = !state.flipped; saveGame(); render(); }
   else if (c === 'undo') undo();
   else if (c === 'prev') goto(state.view - 1);
@@ -1763,7 +1869,7 @@ $('#controls').addEventListener('click', (e) => {
   else if (c === 'trNext') trainerNextLine();
   else if (c === 'retry') startRetry(state.view);
   else if (c === 'best') { const A = getAn(state.fens[state.view - 1]); if (A && A.lines[0]) startPreview(state.fens[state.view - 1], A.lines[0].pv, 'La mejor línea'); }
-  else if (c === 'nextKey') { const k = keyMoments().find((x) => x > state.view); if (k) goto(k); else openReview(); }
+  else if (c === 'nextKey') { const k = keyMoments().find((x) => x > state.view); if (k) playTo(k); else openReview(); }
   else if (c === 'hint') botHint();
   else if (c === 'resign') { if (confirm('¿Abandonar la partida?')) { state.resigned = state.me || 'w'; saveGame(); render(); } }
 });
@@ -1771,11 +1877,38 @@ $('#controls').addEventListener('click', (e) => {
 /* ================= botones ================= */
 function goto(v) {
   if (state.preview) return;
+  playTok++; document.body.classList.remove('replaying');
   v = Math.max(0, Math.min(state.moves.length, v));
   if (v === state.view) return;
-  const anim = v === state.view + 1 ? animOf(state.moves[v - 1]) : v === state.view - 1 ? animOf(state.moves[v], true) : null;
   if (v === state.view + 1) moveSound(state.moves[v - 1], new Chess(state.fens[v]));
-  state.view = v; state.selected = null; state.expand = false; live = null; render(anim);
+  else if (v < state.view) knock(1300, .25, 0, .05, false);
+  state.view = v; state.selected = null; state.expand = false; live = null; render(true);
+}
+/* Avanza hasta la jugada v mostrando cada jugada intermedia con una animación rápida (como al saltar a un momento clave) */
+let playTok = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function playTo(v) {
+  if (state.preview) return;
+  v = Math.max(0, Math.min(state.moves.length, v));
+  const n = v - state.view;
+  if (n <= 1 || reduceMotion.matches) { goto(v); return; }
+  const tok = ++playTok;
+  const step = Math.max(45, Math.min(130, 2600 / n)) | 0;
+  state.selected = null; state.expand = false; live = null;
+  document.body.classList.add('replaying');
+  while (state.view < v - 1) {
+    state.view++;
+    BV = boardView(); BV.arrows = []; BV.badge = null;
+    renderBoard(true, step * .85 | 0); renderMoves(); renderBanner(); renderEval();
+    moveSound(state.moves[state.view - 1], null, true);
+    await sleep(step);
+    if (tok !== playTok || curView !== 'board') return;
+  }
+  await sleep(80);
+  if (tok !== playTok) return;
+  document.body.classList.remove('replaying');
+  state.view = v; moveSound(state.moves[v - 1], new Chess(state.fens[v]));
+  render(true);
 }
 function undo() {
   if (!state.moves.length || state.retry || state.trainer) return;
@@ -1788,7 +1921,7 @@ function undo() {
   state.resigned = null;
   rebuild(state.startFen, ucisOf(state.moves.slice(0, -n)));
   if (state.main && state.moves.length <= state.main.base) { variationBack(); return; }
-  state.selected = null; state.hint = null; saveGame(); render(atEnd && n === 1 ? animOf(last, true) : null);
+  state.selected = null; state.hint = null; saveGame(); render(atEnd ? true : null);
 }
 $('#moves').addEventListener('click', (e) => { const m = e.target.closest('.mv[data-i]'); if (m && !state.retry && !state.edit && !state.trainer && !state.preview) goto(+m.dataset.i); });
 document.addEventListener('keydown', (e) => {
