@@ -1,8 +1,8 @@
 // Service worker: guarda todos los archivos para que la app funcione sin internet.
-const VERSION = 'ajedrez-v6';
+const VERSION = 'ajedrez-v7';
 const ASSETS = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'book.json',
-  'lib/chess.js',
+  'lib/chess.js', 'explain.js',
   'engine/stockfish-18-lite-single.js', 'engine/stockfish-18-lite-single.wasm',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   ...['K', 'Q', 'R', 'B', 'N', 'P'].flatMap((p) => [`pieces/w${p}.svg`, `pieces/b${p}.svg`]),

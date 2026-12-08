@@ -42,9 +42,23 @@
   <div class="pbar" id="pBot"></div>
  </div>
  <div id="sideCol">
+  <div id="banner" hidden></div>
   <div id="feedback"></div>
   <div id="status"></div>
   <div id="moves"></div>
+  <div id="editPanel" hidden>
+    <div id="palette"></div>
+    <div class="editRow">
+      <button id="edTurn" class="chip">Mueven blancas</button>
+      <button id="edClear" class="chip">Vaciar</button>
+      <button id="edStart" class="chip">Inicial</button>
+    </div>
+    <p class="small" id="edMsg">Elegí una pieza y tocá las casillas. Tocá una pieza igual para sacarla.</p>
+    <div class="btns">
+      <button id="edCancel">Cancelar</button>
+      <button id="edDone" class="primary">Listo</button>
+    </div>
+  </div>
  </div>
 </main>
 
@@ -53,11 +67,77 @@
   <button id="btnPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg><span>Atrás</span></button>
   <button id="btnNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg><span>Adelante</span></button>
   <button id="btnFlip" title="Girar tablero"><svg viewBox="0 0 24 24"><path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z"/></svg><span>Girar</span></button>
-  <button id="btnReset" title="Nueva partida"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg><span>Reset</span></button>
+  <button id="btnNew" title="Nueva partida"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg><span>Nueva</span></button>
   <button id="btnSummary" title="Resumen"><svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg><span>Resumen</span></button>
-  <button id="btnPgn" title="PGN"><svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><span>PGN</span></button>
-  <button id="btnSettings" title="Ajustes"><svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span>Ajustes</span></button>
+  <button id="btnMore" title="Más"><svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg><span>Más</span></button>
 </nav>
+
+<dialog id="dlgMore" class="sheet">
+  <h2>Más opciones</h2>
+  <div class="menu">
+    <button data-act="history"><span class="mic">🗂️</span>Partidas guardadas</button>
+    <button data-act="trainer"><span class="mic">📚</span>Entrenar aperturas</button>
+    <button data-act="edit"><span class="mic">✏️</span>Armar una posición</button>
+    <button data-act="pgn"><span class="mic">📄</span>PGN (copiar / importar)</button>
+    <button data-act="settings"><span class="mic">⚙️</span>Ajustes</button>
+    <button data-act="install" id="miInstall"><span class="mic">📲</span>Instalar app</button>
+  </div>
+  <div class="btns"><button data-close>Cerrar</button></div>
+</dialog>
+
+<dialog id="dlgNew">
+  <h2>Nueva partida</h2>
+  <button class="bigopt" id="newFree"><b>Análisis libre</b><span>Movés los dos colores y cada jugada se analiza.</span></button>
+  <div class="bigopt box">
+    <b>Contra Stockfish</b>
+    <label class="row">Tu color
+      <select id="botColor"><option value="w">Blancas</option><option value="b">Negras</option><option value="r">Al azar</option></select>
+    </label>
+    <label class="row col">Nivel: <span id="botLevelTxt"></span>
+      <input type="range" id="botLevel" min="1" max="8" step="1" value="3">
+    </label>
+    <label class="row"><span>Empezar desde la posición del tablero</span><input type="checkbox" id="botFromPos"></label>
+    <div class="btns"><button class="primary" id="newBot">Jugar</button></div>
+  </div>
+  <button class="bigopt" id="newEdit"><b>Armar una posición</b><span>Colocá las piezas donde quieras y analizala.</span></button>
+  <button class="bigopt" id="newTrainer"><b>Entrenar aperturas</b><span>Aprendé y practicá las líneas de teoría.</span></button>
+  <div class="btns"><button data-close>Cancelar</button></div>
+</dialog>
+
+<dialog id="dlgHistory">
+  <h2>Partidas guardadas</h2>
+  <div id="historyList"></div>
+  <div class="btns"><button data-close class="primary">Cerrar</button></div>
+</dialog>
+
+<dialog id="dlgTrainer">
+  <h2>Entrenar aperturas</h2>
+  <div id="trStep1">
+    <input id="trSearch" type="search" placeholder="Buscar apertura (ej. siciliana, italian, caro)">
+    <div id="trFamilies" class="list"></div>
+  </div>
+  <div id="trStep2" hidden>
+    <p id="trFamTitle"></p>
+    <label class="row">Línea
+      <select id="trVariation"></select>
+    </label>
+    <label class="row">Jugás con
+      <select id="trColor"><option value="w">Blancas</option><option value="b">Negras</option></select>
+    </label>
+    <label class="row">Modo
+      <select id="trMode"><option value="learn">Aprender (te muestra la jugada)</option><option value="practice">Practicar (la buscás vos)</option></select>
+    </label>
+    <p class="small" id="trProgress"></p>
+    <div class="btns"><button id="trBack">Atrás</button><button id="trGo" class="primary">Empezar</button></div>
+  </div>
+  <div class="btns"><button data-close>Cerrar</button></div>
+</dialog>
+
+<dialog id="dlgInstall">
+  <h2>Instalar la app</h2>
+  <div id="installBody"></div>
+  <div class="btns"><button data-close class="primary">Entendido</button></div>
+</dialog>
 
 <dialog id="dlgSettings">
   <h2>Ajustes</h2>

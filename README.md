@@ -4,6 +4,17 @@ Tablero para jugar con los dos colores. Cada jugada se clasifica al estilo de ch
 
 **App:** https://lowis7277.github.io/ajedrez/ — se publica desde la rama `gh-pages`, que se copia sola desde `main` en cada push. (en el celu: menú del navegador → "Agregar a pantalla de inicio" / "Instalar app").
 
+## Qué tiene
+- **Análisis de cada jugada** con explicación en castellano (sin internet): piezas colgadas, mates, ataques dobles, material ganado o perdido, desarrollo, enroque…
+- **Reintentar**: después de un error volvés a esa posición y buscás vos la mejor jugada.
+- **Ver la línea del motor** paso a paso, con flechas.
+- **Jugar contra Stockfish** en 8 niveles (de ~600 a 2600+).
+- **Variantes**: jugar otra cosa desde una jugada anterior sin perder la partida.
+- **Editor de posición** para armar cualquier posición.
+- **Partidas guardadas** (historial) y PGN.
+- **Entrenador de aperturas**: modo Aprender (te muestra la jugada) y Practicar (la buscás vos), con repetición espaciada; el rival juega solo teoría.
+- **Instalable** y 100% offline.
+
 ## Cómo clasifica
 - Analiza cada posición con Stockfish (MultiPV 2). En modo *Automático* (por defecto) la profundidad se ajusta sola a la velocidad del teléfono (entre 10 y 18) para que cada jugada tarde ~1-2 s; en *Ajustes* se puede fijar a mano.
 - Convierte la evaluación en probabilidad de ganar: `win% = 50 + 50·(2/(1+e^(−0.00368·cp)) − 1)`.
